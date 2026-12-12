@@ -435,9 +435,9 @@
         { id: 'lab', p: [0, 4.5, (this.interior.labStart || 40) - 1.6], en: '04 / LAB', ko: '실험실' },
       ];
       if (root.childElementCount !== items.length || !document.getElementById('lbl-lab')) {
-        root.innerHTML = items
+        GameLocale.setHTML(root, items
           .map(i => `<div class="worldLabel" id="lbl-${i.id}">${i.en}<span>${i.ko}</span></div>`)
-          .join('');
+          .join(''));
       }
       for (const i of items) {
         const p = M.project(i.p, this.engine.vp, innerWidth, innerHeight);
@@ -457,9 +457,9 @@
       const key = items.map(i => i.id).join('|');
       if (root.dataset.key !== key || (items.length && !document.getElementById('lbl-' + items[0].id))) {
         root.dataset.key = key;
-        root.innerHTML = items
+        GameLocale.setHTML(root, items
           .map(i => `<div class="worldLabel ${i.cls || ''}" id="lbl-${i.id}">${i.en}<span>${i.ko}</span></div>`)
-          .join('');
+          .join(''));
       }
       for (const i of items) {
         const p = M.project(i.p, this.engine.vp, innerWidth, innerHeight);
@@ -550,7 +550,7 @@
     document.getElementById('loading')?.classList.add('hidden');
     document.getElementById('fatal')?.classList.remove('hidden');
     const text = document.getElementById('fatalText');
-    if (text) text.textContent = String(e?.message || e);
+    if (text) GameLocale.setText(text, String(e?.message || e));
   }
   window.addEventListener('unhandledrejection', e => fatal(e.reason));
   // A file named in manifest.js failed to load (release layout): say which, do not start half a game.

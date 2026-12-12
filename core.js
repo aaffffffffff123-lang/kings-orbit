@@ -3511,9 +3511,15 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     }
     return h >>> 0;
   }
+  const ROMAN_A = 'A I U E O Na Ri Mu Se To Ka Ha Sha Ran Do Bi Me Ku Je Ta'.split(' ');
+  const ROMAN_B = 're ran min sa do ke na ti ol sha mu re gan si po du ya rin he um'.split(' ');
+  const ROMAN_C = ['', '', '', 'a', 'um', 'en', 'ir', 'as', 'un', 'e', 'il', 'o', 'us', 'an', 'im'];
   function trueNameFor(id) {
     const h = hash32(id + '/name');
-    return SYL_A[h % 20] + SYL_B[(h >>> 5) % 20] + SYL_C[(h >>> 11) % 15];
+    const a = h % 20, b = (h >>> 5) % 20, c = (h >>> 11) % 15;
+    const name = SYL_A[a] + SYL_B[b] + SYL_C[c];
+    GameLocale.name(name, ROMAN_A[a] + ROMAN_B[b] + ROMAN_C[c]);
+    return name;
   }
   function catalogue() {
     const rng = M.rand(0x4b4f0013),
@@ -3951,7 +3957,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       const def = this.get(id);
       if (!def) return [];
       const gone = this.destroyed(id),
-        n = v => v.toLocaleString('ko-KR');
+        n = v => v.toLocaleString(GameLocale.lang);
       if (def.living)
         return [
           `반경 ${n(Math.round(def.radius * (0.93 + Math.random() * 0.14)))} km · 잴 때마다 다름`,
@@ -4514,8 +4520,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       }
       this.game.ui.toast(
         register ? '항해자가 등록되었습니다.' : '항해 기록을 불러왔습니다.',
-        this.meta.name + ' · 다른 기기에서도 같은 이름과 저장 비밀번호로 이어갈 수 있습니다.',
+        '다른 기기에서도 같은 이름과 저장 비밀번호로 이어갈 수 있습니다.',
         5,
+        this.meta.name,
       );
       return r;
     }
@@ -4779,6 +4786,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.cache = {};
       this.starting = false;
       this.hud = $('hud');
+      $('titleContent').insertAdjacentHTML('beforeend', GameLocale.picker());
       $('startBtn').onclick = () => this.begin();
       $('titleHelp').onclick = () => this.help();
       $('titleSettings').onclick = () => this.menu();
@@ -4833,8 +4841,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       const data = this.game.save.data;
       // An older cached title page can still load the current manifest and scripts.
       const label = $('startLabel') || $('startBtn').firstChild;
-      if (this.starting) label.textContent = this.game.cloud.meta ? '서버 기록 확인 중…' : '항해 준비 중…';
-      else label.textContent = data.visited.length || data.trophies.length ? '항해 이어가기' : '항해 시작';
+      if (this.starting) GameLocale.setText(label, this.game.cloud.meta ? '서버 기록 확인 중…' : '항해 준비 중…');
+      else GameLocale.setText(label, data.visited.length || data.trophies.length ? '항해 이어가기' : '항해 시작');
     }
     async begin() {
       if (this.starting || this.game.started || this.game.paused) return;
@@ -4858,8 +4866,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.game.input.clear();
       document.body.classList.toggle('touch', v);
       this.game.input.mobile = v;
-      $('navAction').textContent = v ? '성도' : 'M · 성도';
-      $('returnAction').textContent = v ? '모선 귀환' : 'R · 모선 귀환';
+      GameLocale.setText($('navAction'), v ? '성도' : 'M · 성도');
+      GameLocale.setText($('returnAction'), v ? '모선 귀환' : 'R · 모선 귀환');
     }
     start() {
       $('title').classList.add('hidden');
@@ -4876,9 +4884,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.labMonitor(null);
       $('touchFire').classList.toggle('hidden', mode === 'interior');
       $('touchGrab').classList.toggle('hidden', mode === 'interior');
-      $('touchFire').innerHTML =
-        mode === 'space' ? '미사일<small>끌어 조준</small>' : '광선<small>끌어 조준</small>';
-      $('touchGrab').textContent = mode === 'space' ? '대상 선택' : '견인';
+      GameLocale.setHTML($('touchFire'), mode === 'space' ? '미사일<small>끌어 조준</small>' : '광선<small>끌어 조준</small>');
+      GameLocale.setText($('touchGrab'), mode === 'space' ? '대상 선택' : '견인');
       $('navAction').classList.toggle('hidden', mode === 'planet');
       $('warpAction').classList.toggle('hidden', mode !== 'space');
       document.body.dataset.mode = mode;
@@ -4902,16 +4909,16 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         planet:
           '<kbd>W A S D</kbd> 수평 비행　<kbd>Space</kbd><kbd>C</kbd> 고도　좌클릭 광선·던지기　우클릭(<kbd>Q</kbd>) 견인·놓기　<kbd>F</kbd> 충격파　<kbd>Shift</kbd> 돌진',
       }[mode];
-      $('controlHint').innerHTML = hint;
+      GameLocale.setHTML($('controlHint'), hint);
       this.setStatus(mode === 'interior' ? '선내 보행' : '', 'NØMAD');
     }
     setArea(sector, area) {
       if (this.cache.sector !== sector) {
-        $('sector').textContent = sector;
+        GameLocale.setText($('sector'), sector);
         this.cache.sector = sector;
       }
       if (this.cache.area !== area) {
-        $('area').textContent = area;
+        GameLocale.setText($('area'), area);
         this.cache.area = area;
       }
     }
@@ -4926,18 +4933,18 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         return;
       }
       if (this.cache.signal !== n) {
-        $('signalValue').textContent = n.toLocaleString('ko-KR');
+        $('signalValue').textContent = n.toLocaleString(GameLocale.lang);
         el.classList.remove('hidden');
         this.cache.signal = n;
       }
     }
     setStatus(a, b) {
       if (this.cache.status !== a) {
-        $('statusTitle').textContent = a;
+        GameLocale.setText($('statusTitle'), a);
         this.cache.status = a;
       }
       if (this.cache.value !== b) {
-        $('statusValue').textContent = b;
+        GameLocale.setText($('statusValue'), b);
         this.cache.value = b;
       }
     }
@@ -4945,13 +4952,13 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       const p = $('prompt');
       p.classList.toggle('hidden', !text);
       const label = p.querySelector('span');
-      if (label.textContent !== text) label.textContent = text;
+      GameLocale.setText(label, text);
       p.querySelector('kbd').style.display = this.game.input.mobile || !active ? 'none' : '';
       const button = $('touchInteract');
       button.classList.toggle('hidden', !active || !verb);
       const caption = active ? verb : '';
-      if (button.textContent !== caption) button.textContent = caption;
-      button.setAttribute('aria-label', active ? text : '');
+      GameLocale.setText(button, caption);
+      GameLocale.setAttr(button, 'aria-label', active ? text : '');
     }
     // Texts name the keyboard's keys; on a touch screen they name the buttons, and on a PC the right click.
     keys(text) {
@@ -4980,7 +4987,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     context(text, active = false, progress = -1) {
       text = this.keys(text);
       if (this.cache.context !== text) {
-        $('context').textContent = text;
+        GameLocale.setText($('context'), text);
         this.cache.context = text;
       }
       $('crosshair').classList.toggle('active', active);
@@ -4991,9 +4998,16 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.hitUntil = performance.now() + 80;
       $('hitmarker').classList.add('hit');
     }
-    toast(a, b = '', seconds = 4.5) {
-      $('toast').querySelector('strong').textContent = this.keys(a);
-      $('toast').querySelector('span').textContent = this.keys(b);
+    toast(a, b = '', seconds = 4.5, playerName = '') {
+      GameLocale.setText($('toast').querySelector('strong'), this.keys(a));
+      const detail = $('toast').querySelector('span');
+      GameLocale.setText(detail, this.keys(b));
+      if (playerName) {
+        const name = document.createElement('bdi');
+        name.translate = false;
+        name.textContent = playerName;
+        detail.prepend(name, ' · ');
+      }
       $('toast').classList.add('show');
       this.toastUntil = performance.now() + seconds * 1000;
     }
@@ -5005,20 +5019,17 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         boost = g.input.enabled && g.input.axes().boost;
       const boostText = g.mode === 'interior' ? (boost ? '빠른 걸음' : '빠르게 걷기') : boost ? '가속 중' : '가속';
       if (this.cache.boostText !== boostText) {
-        $('touchBoost').querySelector('span').textContent = boostText;
+        GameLocale.setText($('touchBoost').querySelector('span'), boostText);
         this.cache.boostText = boostText;
       }
       $('touchBoost').classList.toggle('held', !!boost);
       $('touchBoost').setAttribute('aria-pressed', String(!!boost));
-      $('touchBoost').setAttribute(
-        'aria-label',
-        g.mode === 'interior' ? '누른 채 끌어 빠르게 걷기' : '누른 채 끌어 가속 이동',
-      );
+      GameLocale.setAttr($('touchBoost'), 'aria-label', g.mode === 'interior' ? '누른 채 끌어 빠르게 걷기' : '누른 채 끌어 가속 이동');
       if (g.mode === 'planet') {
         const btn = $('recoverAction'), eye = g.planet.vehicle.grab?.eye, full = !eye && g.universe.cargoFull();
         btn.classList.toggle('hidden', !g.planet.vehicle.canRecover() || !!g.descent);
         btn.disabled = full;
-        btn.textContent = full ? '화물칸 20/20' : (g.input.mobile ? '' : 'G · ') + (eye ? '트로피 회수' : '모선 회수');
+        GameLocale.setText(btn, full ? '화물칸 20/20' : (g.input.mobile ? '' : 'G · ') + (eye ? '트로피 회수' : '모선 회수'));
       }
       if (g.mode === 'planet' && g.input.mobile) {
         const vehicle = g.planet.vehicle, target = vehicle.grab;
@@ -5028,15 +5039,15 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           const fire = $('touchFire');
           fire.classList.toggle('hidden', state === 'fixed');
           fire.dataset.action = state === 'carry' ? 'throw' : 'beam';
-          fire.firstChild.textContent = state === 'carry' ? '던지기' : '광선';
-          fire.querySelector('small').textContent = state === 'carry' ? '떼면 투척' : '끌어 조준';
-          $('touchGrab').textContent = target ? '놓기' : '견인';
+          GameLocale.setText(fire.firstChild, state === 'carry' ? '던지기' : '광선');
+          GameLocale.setText(fire.querySelector('small'), state === 'carry' ? '떼면 투척' : '끌어 조준');
+          GameLocale.setText($('touchGrab'), target ? '놓기' : '견인');
           $('touchRange')?.classList.toggle('hidden', state !== 'carry');
         }
         if (state === 'carry' && $('touchRange')) {
           const label = Math.round(vehicle.holdDist) + ' m';
           const range = $('touchRange').querySelector('small');
-          if (range.textContent !== label) range.textContent = label;
+          GameLocale.setText(range, label);
         }
       }
       if (g.mode === 'space') {
@@ -5050,38 +5061,37 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         $('spaceTarget').style.left = `${K.M.clamp(px, 80, innerWidth - 80)}px`;
         $('spaceTarget').style.top = `${K.M.clamp(py, 100, innerHeight - 130)}px`;
         $('spaceTarget').style.opacity = outside ? 0.38 : 0.85;
-        $('targetName').textContent = def.name + ' / ' + def.id.toUpperCase();
-        $('distanceLabel').textContent =
-          K.formatDistance(s.distance()) + (g.universe.destroyed(def.id) ? ' · 잔해까지' : ' · 지표까지');
-        $('targetState').textContent = g.universe.destroyed(def.id)
+        GameLocale.setText($('targetName'), def.name + ' / ' + def.id.toUpperCase());
+        GameLocale.setText($('distanceLabel'), K.formatDistance(s.distance()) + (g.universe.destroyed(def.id) ? ' · 잔해까지' : ' · 지표까지'));
+        GameLocale.setText($('targetState'), g.universe.destroyed(def.id)
           ? '행성 소멸'
           : g.universe.hits(def.id)
             ? '지각 붕괴 ' + g.universe.hits(def.id) + '/5'
             : g.universe.surfaceReady(def.id)
               ? '상륙 가능'
-              : '궤도 탐사 / 포격';
+              : '궤도 탐사 / 포격');
         $('spaceAction').classList.toggle('hidden', false);
         const destination = def.name + (g.universe.navMode === 'sky' ? ' 상공으로' : ' 궤도로');
-        $('spaceAction').textContent = g.input.mobile
+        GameLocale.setText($('spaceAction'), g.input.mobile
           ? (s.auto ? '항해 해제' : '자동항해')
-          : 'T · ' + (s.auto ? '자동항해 해제' : destination);
-        if (g.canDeploy()) $('spaceAction').textContent = g.input.mobile ? '파괴정 출격' : 'T · 파괴정 출격';
-        $('spaceAction').title = g.canDeploy() ? '현재 창공에서 바로 출격' : s.auto ? '자동항해 해제' : destination + ' 자동항해';
-        $('warpAction').textContent = (g.input.mobile ? '' : 'J · ') + (s.warp ? '도약 해제' : '도약');
+          : 'T · ' + (s.auto ? '자동항해 해제' : destination));
+        if (g.canDeploy()) GameLocale.setText($('spaceAction'), g.input.mobile ? '파괴정 출격' : 'T · 파괴정 출격');
+        GameLocale.setAttr($('spaceAction'), 'title', g.canDeploy() ? '현재 창공에서 바로 출격' : s.auto ? '자동항해 해제' : destination + ' 자동항해');
+        GameLocale.setText($('warpAction'), (g.input.mobile ? '' : 'J · ') + (s.warp ? '도약 해제' : '도약'));
         const armed = s.weapons.charge > 0;
         $('touchFire').classList.toggle('arming', armed);
         $('touchFire').style.setProperty('--charge', Math.min(1, s.weapons.charge / 1.15) * 100 + '%');
-        $('touchFire').querySelector('small').textContent = armed
+        GameLocale.setText($('touchFire').querySelector('small'), armed
           ? '탄두 장전 중'
           : s.weapons.cooldown > 0
             ? '재장전'
-            : '끌어 조준';
+            : '끌어 조준');
       }
     }
     async transition(title, subtitle, fn, white = false) {
       const el = $('transition');
-      el.querySelector('strong').textContent = title;
-      el.querySelector('span').textContent = subtitle;
+      GameLocale.setText(el.querySelector('strong'), title);
+      GameLocale.setText(el.querySelector('span'), subtitle);
       el.classList.toggle('white', white);
       el.classList.add('show');
       await new Promise(r => setTimeout(r, 600));
@@ -5112,7 +5122,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       g.audio.stop();
       g.audio.hold(true);
       $('panel').classList.remove('atlasPanel');
-      $('panel').innerHTML = html;
+      GameLocale.setHTML($('panel'), html);
       $('panelWrap').classList.remove('hidden');
       $('panel').scrollTop = 0;
       $('panel').focus({ preventScroll: true });
@@ -5133,7 +5143,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       const g = this.game,
         s = g.settings;
       this.open(
-        `<div class="eyebrow">NØMAD / SHIP SYSTEMS</div><h2>${g.started ? '잠시 정박' : '항해 설정'}</h2>${g.cloudUI?.menuRow() || ''}<div class="panelRow"><label for="quality">화면 품질</label><select id="quality"><option value="low">저사양</option><option value="balanced">균형</option><option value="high">높음</option></select></div><div class="panelRow"><label for="volume">소리</label><input id="volume" type="range" min="0" max="1" step=".05" value="${s.volume}"></div><div class="panelRow"><label for="sensitivity">시선 감도</label><input id="sensitivity" type="range" min=".3" max="2" step=".05" value="${s.sensitivity}"></div><div class="panelRow"><label for="shake">충돌 화면 흔들림</label><input id="shake" type="range" min="0" max="1" step=".05" value="${s.shake}"></div><div class="panelRow"><label for="touchSetting">화면 터치 조작 표시</label><input id="touchSetting" type="checkbox" ${g.input.mobile ? 'checked' : ''}></div><div class="panelActions"><button class="primary" id="resume">${g.started ? '항해 계속' : '닫기'} ↗</button><button class="secondary" id="helpBtn">조작 안내</button>${g.started && g.mode === 'interior' ? '<button class="secondary" id="holdMenu">화물칸</button>' : ''}</div><div class="panelActions slim"><button class="secondary" id="exportSave">저장 내보내기</button><button class="secondary" id="importSave">저장 불러오기</button><input id="importInput" type="file" accept=".json,application/json"></div><div class="panelActions slim"><button class="ghost danger" id="resetBtn">진행 기록 초기화</button></div><div class="finePrint">자동 저장: 왕의 머리 회수 · 행성 귀환 · 주기적 항해 저장<br>로컬 파일·시크릿 모드에서는 저장이 제한될 수 있습니다. 저장 파일을 따로 보관할 수 있습니다.<br>FIRST CONTACTS ${K.BUILD || ''} · 상륙 가능한 행성 ${g.universe.planets.filter(p => g.universe.surfaceReady(p.id) && !g.universe.destroyed(p.id)).length}개 / 512개 세계</div>`,
+        `<div class="eyebrow">NØMAD / SHIP SYSTEMS</div><h2>${g.started ? '잠시 정박' : '항해 설정'}</h2>${g.cloudUI?.menuRow() || ''}<div class="panelRow"><span>언어</span>${GameLocale.picker()}</div><div class="panelRow"><label for="quality">화면 품질</label><select id="quality"><option value="low">저사양</option><option value="balanced">균형</option><option value="high">높음</option></select></div><div class="panelRow"><label for="volume">소리</label><input id="volume" type="range" min="0" max="1" step=".05" value="${s.volume}"></div><div class="panelRow"><label for="sensitivity">시선 감도</label><input id="sensitivity" type="range" min=".3" max="2" step=".05" value="${s.sensitivity}"></div><div class="panelRow"><label for="shake">충돌 화면 흔들림</label><input id="shake" type="range" min="0" max="1" step=".05" value="${s.shake}"></div><div class="panelRow"><label for="touchSetting">화면 터치 조작 표시</label><input id="touchSetting" type="checkbox" ${g.input.mobile ? 'checked' : ''}></div><div class="panelActions"><button class="primary" id="resume">${g.started ? '항해 계속' : '닫기'} ↗</button><button class="secondary" id="helpBtn">조작 안내</button>${g.started && g.mode === 'interior' ? '<button class="secondary" id="holdMenu">화물칸</button>' : ''}</div><div class="panelActions slim"><button class="secondary" id="exportSave">저장 내보내기</button><button class="secondary" id="importSave">저장 불러오기</button><input id="importInput" type="file" accept=".json,application/json"></div><div class="panelActions slim"><button class="ghost danger" id="resetBtn">진행 기록 초기화</button></div><div class="finePrint">자동 저장: 왕의 머리 회수 · 행성 귀환 · 주기적 항해 저장<br>로컬 파일·시크릿 모드에서는 저장이 제한될 수 있습니다. 저장 파일을 따로 보관할 수 있습니다.<br>FIRST CONTACTS ${K.BUILD || ''} · 상륙 가능한 행성 ${g.universe.planets.filter(p => g.universe.surfaceReady(p.id) && !g.universe.destroyed(p.id)).length}개 / 512개 세계</div>`,
       );
       if ($('holdMenu')) $('holdMenu').onclick = () => this.openHold();
       $('quality').value = s.quality;
@@ -5208,7 +5218,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         </div>` : `<div class="controlsTable"><div>W A S D</div><div>걷기 / 비행 · 마우스로 시선<br>파괴정은 바라보는 곳과 상관없이 수평으로 움직입니다.</div><div>화면 클릭</div><div>마우스 고정. 안 되면 우클릭 드래그.<br>방향키 좌우로도 회전할 수 있습니다.</div><div>E</div><div>조종석 · 전시 기록 · 파괴정 탑승</div><div>Space / C</div><div>상승 / 하강 · Shift와 함께 누르면 급강하<br>땅에 세게 내리꽂으면 충격파가 터집니다.</div><div>Shift 유지</div><div>누르는 동안 빠르게 걷기 / 가속·충돌</div><div>M / T / J / X</div><div>성도 / 자동항해 / 도약 / 추진 정지</div><div>좌클릭 길게</div><div>모선: 미사일 장전·발사 / 파괴정: 절단 광선<br>견인으로 붙잡고 있을 때 좌클릭은 세게 던지기입니다.</div><div>우클릭 · Q</div><div>모선: 바라보는 행성 선택(Q) / 파괴정: 견인<br>조준점 둘레 원뿔 안에 든 대상이 붙잡힙니다. 다시 누르면 천천히 내려놓습니다. 붙잡은 동안 마우스 휠로 거리 조절.</div><div>G</div><div>견인한 주민을 모선에서 회수합니다.</div><div>F</div><div>근접 충격파 · 재충전 3초</div><div>R</div><div>행성에서 언제든 모선으로 귀환</div><div>Esc / P</div><div>메뉴 / 일시정지</div></div>`;
       this.open(
         `<div class="eyebrow">FLIGHT MANUAL / 01</div><h2>가고 싶은 곳으로.</h2>${controls}
-        <p class="text">처음에는 조종석에 앉아 <b>${touch ? '자동항해' : 'T'}</b>로 에덴에 접근하세요. 행성이 하늘과 구름으로 가득 보일 때까지 접근합니다. 창공에서 <b>${touch ? '파괴정 출격' : 'T'}</b>을 누르거나, 조종석에서 일어나 격납고에서 탑승하세요.</p><p class="text">행성에서는 눈앞의 건물을 부수거나 밀어버리세요. 왕좌를 무력화한 뒤 왕의 머리를 바라보고 <b>${touch ? '견인' : '우클릭(Q)'}</b>으로 붙잡아 <b>${touch ? '왼쪽 화면을 아래로 끌어' : 'S를 눌러'}</b> 뒤로 물러나면 회수할 수 있습니다. 왕을 잡지 않고 떠나도 됩니다.</p><p class="text">모선의 <b>${touch ? '성도' : 'M · 성도'}</b>에서 64개 항성계의 512개 행성을 찾아갈 수 있습니다. <b>포격 궤도로 항해</b>한 뒤 행성을 바라보고 미사일 버튼을 길게 누르세요. <b>마지막 탄두는 다시 눌러 발사합니다. 5회 명중하면 행성이 소멸</b>하며, 아직 얻지 않은 왕의 머리는 회수할 수 없습니다. 이미 전시한 머리는 남습니다. 성도에서 ‘확인된 주민 행성’을 누르면 목적지를 고를 수 있습니다. ‘상륙 가능한 행성’을 펼치면 무인 행성도 볼 수 있습니다.</p>
+        <p class="text" data-locale-sentence="flightStart">처음에는 조종석에 앉아 <b>${touch ? '자동항해' : 'T'}</b>로 에덴에 접근하세요. 행성이 하늘과 구름으로 가득 보일 때까지 접근합니다. 창공에서 <b>${touch ? '파괴정 출격' : 'T'}</b>을 누르거나, 조종석에서 일어나 격납고에서 탑승하세요.</p><p class="text" data-locale-sentence="flightGround">행성에서는 눈앞의 건물을 부수거나 밀어버리세요. 왕좌를 무력화한 뒤 왕의 머리를 바라보고 <b>${touch ? '견인' : '우클릭(Q)'}</b>으로 붙잡아 <b>${touch ? '왼쪽 화면을 아래로 끌어' : 'S를 눌러'}</b> 뒤로 물러나면 회수할 수 있습니다. 왕을 잡지 않고 떠나도 됩니다.</p><p class="text" data-locale-sentence="flightChart">모선의 <b>${touch ? '성도' : 'M · 성도'}</b>에서 64개 항성계의 512개 행성을 찾아갈 수 있습니다. <b>포격 궤도로 항해</b>한 뒤 행성을 바라보고 미사일 버튼을 길게 누르세요. <b>마지막 탄두는 다시 눌러 발사합니다. 5회 명중하면 행성이 소멸</b>하며, 아직 얻지 않은 왕의 머리는 회수할 수 없습니다. 이미 전시한 머리는 남습니다. 성도에서 ‘확인된 주민 행성’을 누르면 목적지를 고를 수 있습니다. ‘상륙 가능한 행성’을 펼치면 무인 행성도 볼 수 있습니다.</p>
         <div class="finePrint">기능을 막는 연료·목숨·제한시간은 없습니다. 우주에서는 엔진을 멈추면 고요해집니다.</div>
         <div class="panelActions"><button id="closeHelp" class="primary">알겠습니다 ↗</button></div>`,
       );
@@ -5270,7 +5280,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       const usable = done && p.result !== 'lost' && dest && !this.game.universe.destroyed(dest.id);
       el.classList.remove('hidden');
       const field = p.result === 'site' ? ' · 거주지 착륙 좌표' : '';
-      $('labReadout').textContent = done ? usable ? dest.name + field : '끊어진 항로' : '항적 복원 중';
+      GameLocale.setText($('labReadout'), done ? usable ? dest.name + field : '끊어진 항로' : '항적 복원 중');
       $('labTrace').style.strokeDashoffset = String(1 - Math.min(1, pose.scan / 2.2));
       $('labMap').classList.toggle('hidden', !usable);
     }
@@ -5297,7 +5307,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         planet = t ? this.game.universe.get(t.planet) : null,
         eye = t && K.Living?.eyeRecord(this.game.save, t);
       this.open(
-        `<div class="eyebrow">ARCHIVE / ${String(index + 1).padStart(2, '0')}</div><h2>${t ? esc(t.name) : '비어 있는 자리'}</h2><p class="text">${t ? esc(K.SurfaceMeta?.[t.planet]?.trophyNote || '그 세계의 왕은 이제 NØMAD와 함께 떠돈다.') : '아직 아무것도 전시되어 있지 않습니다.<br>다음 행성의 자리는 남아 있습니다.'}</p>${eye ? `<div class="panelRow"><span>보관 수량</span><span>${eye.count}개</span></div>` : ''}${t ? `<div class="panelRow"><span>회수지</span><span>${esc(planet?.name || t.planet)}</span></div><div class="panelRow"><span>행성 상태</span><span>${this.game.universe.destroyed(t.planet) ? '소멸 · 전시품 보존' : '존재'}</span></div><div class="panelRow"><span>회수 시각</span><span>${new Date(t.time).toLocaleString('ko-KR')}</span></div>` : ''}<div class="panelActions"><button id="closeInspect" class="primary">구경 계속 ↗</button></div>`,
+        `<div class="eyebrow">ARCHIVE / ${String(index + 1).padStart(2, '0')}</div><h2>${t ? esc(t.name) : '비어 있는 자리'}</h2><p class="text">${t ? esc(K.SurfaceMeta?.[t.planet]?.trophyNote || '그 세계의 왕은 이제 NØMAD와 함께 떠돈다.') : '아직 아무것도 전시되어 있지 않습니다.<br>다음 행성의 자리는 남아 있습니다.'}</p>${eye ? `<div class="panelRow"><span>보관 수량</span><span>${eye.count}개</span></div>` : ''}${t ? `<div class="panelRow"><span>회수지</span><span>${esc(planet?.name || t.planet)}</span></div><div class="panelRow"><span>행성 상태</span><span>${this.game.universe.destroyed(t.planet) ? '소멸 · 전시품 보존' : '존재'}</span></div><div class="panelRow"><span>회수 시각</span><span>${new Date(t.time).toLocaleString(GameLocale.lang)}</span></div>` : ''}<div class="panelActions"><button id="closeInspect" class="primary">구경 계속 ↗</button></div>`,
       );
       $('closeInspect').onclick = () => this.close();
     }
@@ -5308,7 +5318,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         this.game.input.clear();
         this.game.input.enabled = false;
       } catch {}
-      $('fatalText').textContent = String(err?.message || err);
+      GameLocale.setText($('fatalText'), String(err?.message || err));
       $('fatal').classList.remove('hidden');
       $('loading').classList.add('hidden');
     }
@@ -5332,24 +5342,25 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.busy = false;
       $('titleCloud').onclick = () => this.open();
       this.cloud.onChange = () => this.refresh();
+      window.addEventListener('game-language-change', () => this.refresh());
       this.refresh();
     }
     summary() {
       const c = this.cloud;
       return c.meta
-        ? `${c.meta.name} · ${{ checking: '서버 확인 중', local: '로컬 저장', offline: '기기 보관 중', auth: '다시 로그인 필요', pending: '동기화 대기', saving: '서버 저장 중', saved: '서버 저장됨', conflict: '기록 선택 필요' }[c.state] || c.state}`
-        : '이 기기에 저장 중 · 이름을 등록하면 다른 기기에서 이어하기';
+        ? `${c.meta.name} · ${GameLocale.text({ checking: '서버 확인 중', local: '로컬 저장', offline: '기기 보관 중', auth: '다시 로그인 필요', pending: '동기화 대기', saving: '서버 저장 중', saved: '서버 저장됨', conflict: '기록 선택 필요' }[c.state] || c.state)}`
+        : GameLocale.text('이 기기에 저장 중 · 이름을 등록하면 다른 기기에서 이어하기');
     }
     refresh() {
       for (const id of ['cloudTitleStatus', 'cloudMenuStatus', 'cloudStatus']) {
         const e = $(id);
-        if (e) e.textContent = this.summary();
+        if (e) { e.translate = false; e.textContent = this.summary(); }
       }
-      if ($('cloudDetail')) $('cloudDetail').textContent = this.cloud.message;
-      $('titleCloud').textContent = this.cloud.meta ? '항해자 · 서버 저장' : '이름으로 저장 / 이어하기';
+      if ($('cloudDetail')) GameLocale.setText($('cloudDetail'), this.cloud.message);
+      GameLocale.setText($('titleCloud'), this.cloud.meta ? '항해자 · 서버 저장' : '이름으로 저장 / 이어하기');
     }
     menuRow() {
-      return `<div class="cloudMenu"><div><span class="eyebrow">VOYAGE SAVE</span><p id="cloudMenuStatus">${escape(this.summary())}</p></div><button class="secondary" id="cloudMenu">서버 저장</button></div>`;
+      return `<div class="cloudMenu"><div><span class="eyebrow">VOYAGE SAVE</span><p id="cloudMenuStatus" translate="no">${escape(this.summary())}</p></div><button class="secondary" id="cloudMenu">서버 저장</button></div>`;
     }
     bindMenu() {
       $('cloudMenu').onclick = () => this.open();
@@ -5359,7 +5370,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.busy = true;
       const controls = Array.from($('panel').querySelectorAll('button,input'));
       controls.forEach(e => (e.disabled = true));
-      if ($('cloudError')) $('cloudError').textContent = '서버와 항해 기록을 확인하고 있습니다…';
+      if ($('cloudError')) GameLocale.setText($('cloudError'), '서버와 항해 기록을 확인하고 있습니다…');
       try {
         await fn();
         this.busy = false;
@@ -5373,7 +5384,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           this.cloud.status('conflict', e.message);
           this.openConflict();
         } else if ($('cloudError'))
-          $('cloudError').textContent = e.message || '연결을 확인하지 못했습니다. 기존 기록은 유지됩니다.';
+          GameLocale.setText($('cloudError'), e.message || '연결을 확인하지 못했습니다. 기존 기록은 유지됩니다.');
       } finally {
         this.busy = false;
         controls.forEach(e => (e.disabled = false));
@@ -5393,7 +5404,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       const c = this.cloud;
       this.game.persist();
       this.game.ui.open(
-        `<div class="eyebrow">NØMAD / CLOUD ARCHIVE</div><h2>${escape(c.meta.name)}의 항해</h2><p class="text" id="cloudStatus"></p><p class="cloudDetail" id="cloudDetail"></p><div class="panelRow"><span>마지막 서버 확인</span><span>${c.meta.updatedAt ? escape(new Date(c.meta.updatedAt).toLocaleString('ko-KR')) : '미확인'}</span></div><p class="text">트로피·행성 기록·모선 위치를 저장합니다.<br>다른 기기에서 같은 이름과 저장 비밀번호로 이어갈 수 있습니다.</p><p class="cloudError" id="cloudError" role="status"></p><div class="panelActions"><button id="syncNow" class="primary">지금 저장 ↗</button><button id="cloudClose" class="secondary">돌아가기</button></div><div class="panelActions slim"><button id="changeAccount" class="ghost">계정 바꾸기</button><button id="cloudExport" class="ghost">기기 기록 내보내기</button></div><div class="finePrint">기본 60초 간격, 왕 회수·행성 귀환 때 동기화합니다. 실패하면 기기에 보관하고 재시도합니다.<br>브라우저를 바로 닫을 때는 전송을 보장할 수 없습니다. 다른 기기로 옮기기 전 ‘서버 저장됨’을 확인하세요.</div>`,
+        `<div class="eyebrow">NØMAD / CLOUD ARCHIVE</div><h2><bdi translate="no">${escape(c.meta.name)}</bdi>의 항해</h2><p class="text" id="cloudStatus"></p><p class="cloudDetail" id="cloudDetail"></p><div class="panelRow"><span>마지막 서버 확인</span><span>${c.meta.updatedAt ? escape(new Date(c.meta.updatedAt).toLocaleString(GameLocale.lang)) : '미확인'}</span></div><p class="text">트로피·행성 기록·모선 위치를 저장합니다.<br>다른 기기에서 같은 이름과 저장 비밀번호로 이어갈 수 있습니다.</p><p class="cloudError" id="cloudError" role="status"></p><div class="panelActions"><button id="syncNow" class="primary">지금 저장 ↗</button><button id="cloudClose" class="secondary">돌아가기</button></div><div class="panelActions slim"><button id="changeAccount" class="ghost">계정 바꾸기</button><button id="cloudExport" class="ghost">기기 기록 내보내기</button></div><div class="finePrint">기본 60초 간격, 왕 회수·행성 귀환 때 동기화합니다. 실패하면 기기에 보관하고 재시도합니다.<br>브라우저를 바로 닫을 때는 전송을 보장할 수 없습니다. 다른 기기로 옮기기 전 ‘서버 저장됨’을 확인하세요.</div>`,
       );
       this.refresh();
       $('syncNow').onclick = () =>
@@ -5406,7 +5417,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           },
           () => {
             this.open();
-            $('cloudError').textContent = '서버 저장을 확인했습니다.';
+            GameLocale.setText($('cloudError'), '서버 저장을 확인했습니다.');
           },
         );
       $('cloudClose').onclick = () => this.game.ui.close();
@@ -5428,7 +5439,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           pw = $('voyagerPassword').value,
           carry = register && $('carryProgress').checked;
         if (register && pw !== $('voyagerPassword2').value) {
-          $('cloudError').textContent = '두 비밀번호가 다릅니다.';
+          GameLocale.setText($('cloudError'), '두 비밀번호가 다릅니다.');
           return;
         }
         this.action(
@@ -5506,7 +5517,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     d >= 1e9
       ? (d / 1e9).toFixed(2) + ' Mkm'
       : d >= 1000
-        ? (d / 1000).toLocaleString('ko-KR', { maximumFractionDigits: 1 }) + ' km'
+        ? (d / 1000).toLocaleString(GameLocale.lang, { maximumFractionDigits: 1 }) + ' km'
         : Math.round(d).toLocaleString() + ' m';
   K.UI.prototype.navigation = function (focusId) {
     const ui = this,
@@ -5580,7 +5591,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           ctx.stroke();
           ctx.fillStyle = '#d9c9ae';
           ctx.font = '21px sans-serif';
-          ctx.fillText(star.name, x + 23, y + 7);
+          ctx.fillText(GameLocale.text(star.name), x + 23, y + 7);
         }
       }
       ctx.save();
@@ -5602,18 +5613,17 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         : u.surfaceReady(selection)
           ? def.surfaceDescription || '구름층에서 파괴정으로 갈아탈 수 있습니다.'
           : '지금은 궤도 탐사와 모선 포격만 가능합니다.';
-      $('atlasDetail').innerHTML =
-        `<div><strong>${esc(u.displayName(selection))}</strong><span>${esc(def.id)} · ${esc(def.typeName)} · ${K.formatDistance(s.distance(def))}</span></div><p class="${gone ? 'lostText' : ''}">${esc(subtitle)}</p>${u.knownResidentWorld(selection) && !gone ? '<p>주민 거주 확인</p>' : ''}${u.named(selection) ? `<p class="text">관측 명명 — ${esc(def.name)}</p>` : ''}${u.scan(selection) ? `<p class="text">${u.scanLines(selection).slice(0, u.scan(selection)).map(esc).join('<br>')}</p>` : ''}<div class="fractureDots" aria-label="${hits}회 명중">${[0, 1, 2, 3, 4].map(n => `<i class="${n < hits ? 'on' : ''}"></i>`).join('')}</div>`;
+      GameLocale.setHTML($('atlasDetail'), `<div><strong>${esc(u.displayName(selection))}</strong><span>${esc(def.id)} · ${esc(def.typeName)} · ${K.formatDistance(s.distance(def))}</span></div><p class="${gone ? 'lostText' : ''}">${esc(subtitle)}</p>${u.knownResidentWorld(selection) && !gone ? '<p>주민 거주 확인</p>' : ''}${u.named(selection) ? `<p class="text">관측 명명 — ${esc(def.name)}</p>` : ''}${u.scan(selection) ? `<p class="text">${u.scanLines(selection).slice(0, u.scan(selection)).map(esc).join('<br>')}</p>` : ''}<div class="fractureDots" aria-label="${hits}회 명중">${[0, 1, 2, 3, 4].map(n => `<i class="${n < hits ? 'on' : ''}"></i>`).join('')}</div>`);
       $('panel')
         .querySelectorAll('[data-surface]')
         .forEach(b => b.classList.toggle('active', b.dataset.surface === selection));
-      $('atlasOrbit').textContent = gone ? '잔해 지대로 항해 ↗' : '포격 궤도로 항해 ↗';
+      GameLocale.setText($('atlasOrbit'), gone ? '잔해 지대로 항해 ↗' : '포격 궤도로 항해 ↗');
       $('atlasSky').classList.toggle('hidden', gone);
       if (u.sites.has(selection) && !gone) {
         const site = document.createElement('button');
         site.className = 'secondary';
         site.id = 'atlasSite';
-        site.textContent = '거주지 착륙 지점으로 항해 ↗';
+        GameLocale.setText(site, '거주지 착륙 지점으로 항해 ↗');
         site.onclick = () => go('sky', true);
         $('atlasDetail').append(site);
       }
@@ -5623,21 +5633,22 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       let defs = query
         ? u.planets
             .filter(p =>
-              (p.name + ' ' + p.id + ' ' + p.typeName + ' ' + (u.named(p.id) ? p.trueName : ''))
+              [p.name, p.typeName, u.named(p.id) ? p.trueName : '', p.id]
+                .flatMap(value => [value, GameLocale.text(value)]).join(' ')
                 .toLowerCase()
                 .includes(query),
             )
             .slice(0, 40)
         : sys.planets;
-      $('systemName').textContent = query ? '검색 결과' : sys.name + ' 항성계';
-      $('planetList').innerHTML = defs.length
+      GameLocale.setText($('systemName'), query ? '검색 결과' : sys.name + ' 항성계');
+      GameLocale.setHTML($('planetList'), defs.length
         ? defs
             .map(
               p =>
                 `<button class="planetCard ${p.id === selection ? 'selected' : ''} ${u.destroyed(p.id) ? 'annihilated' : ''}" data-planet="${p.id}"><span class="planetSwatch kind-${p.kind}" style="--planet:${p.color}"></span><span><b>${esc(u.displayName(p.id))}</b><small>${esc(u.label(p.id))}</small></span>${u.destroyed(p.id) ? '<em>×</em>' : ''}</button>`,
             )
             .join('')
-        : '<p class="text">해당 이름의 행성이 없습니다.</p>';
+        : '<p class="text">해당 이름의 행성이 없습니다.</p>');
       $('planetList')
         .querySelectorAll('[data-planet]')
         .forEach(
@@ -6317,7 +6328,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           ['지각 붕괴', '맨틀이 노출되어 균열이 빛나기 시작했습니다.'],
           ['자전 붕괴', '자전축이 흔들리고 고리가 무너집니다. 한 번 더 명중하면 소멸합니다.'],
         ][Math.min(3, n - 1)];
-        const signal = known ? ' 생존 신호 ' + u.survivors(def.id).toLocaleString('ko-KR') : '';
+        const signal = known ? ' 생존 신호 ' + u.survivors(def.id).toLocaleString(GameLocale.lang) : '';
         this.game.ui.toast(name + ' · ' + STAGE[0], STAGE[1] + signal, known ? 4.5 : 3);
       }
       this.space.refreshTimer = 0;
@@ -12527,9 +12538,8 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
       this.shades = this.parts.map(() => mesh(this.shadow, 'lowDisc', origin, unit, '#152222', { alpha: 0.21 }));
       this.tools = document.createElement('section');
       this.tools.id = 'tableTools';
-      this.tools.innerHTML =
-        '<header><strong></strong><button type="button" data-do="exit">일어서기</button></header><footer><button type="button" data-do="scan">항로 조사</button><button type="button" data-do="clear">표본 폐기</button><button type="button" data-do="next">다른 주민</button></footer><output aria-live="polite" ></output>';
-      this.tools.querySelector('strong').textContent = '실험대 · ' + this.sp.name;
+      GameLocale.setHTML(this.tools, '<header><strong></strong><button type="button" data-do="exit">일어서기</button></header><footer><button type="button" data-do="scan">항로 조사</button><button type="button" data-do="clear">표본 폐기</button><button type="button" data-do="next">다른 주민</button></footer><output aria-live="polite" ></output>');
+      GameLocale.setText(this.tools.querySelector('strong'), '실험대 · ' + this.sp.name);
       this.hint = this.tools.querySelector('output');
       this.note('몸을 잡고 당기기 · 빈 곳을 끌어 둘러보기');
       this.tools.querySelector('[data-do="exit"]').onclick = () => ship.leaveTable();
@@ -12561,7 +12571,7 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
       window.addEventListener('blur', () => this.end(), { signal: this.events.signal });
     }
     note(text) {
-      this.hint.textContent = text;
+      GameLocale.setText(this.hint, text);
       this.hintTime = 3.2;
     }
     controls() {

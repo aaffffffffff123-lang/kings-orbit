@@ -1,7 +1,14 @@
 /* Planet manifest — loaded first. Worlds with a surface file of their own, and what the atlas knows of them.
  * Release layout: every file sits next to index.html. Bump BUILD whenever any file changes. */
+// Older cached launchers still load this manifest before the ordered game scripts.
+if (!window.GameLocale) {
+  const locale = document.createElement('script');
+  locale.src = 'game-i18n.js?v=1';
+  locale.async = false;
+  document.head.appendChild(locale);
+}
 window.KO = Object.assign(window.KO || {}, {
-  BUILD: '0.6.12.2',
+  BUILD: '0.6.12.3',
   BUNDLED: false,
   SurfaceFiles: {
     eden: 'eden.js',
