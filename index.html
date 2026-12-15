@@ -177,6 +177,14 @@ body.touch #flightActions #recoverAction{position:fixed;top:auto;right:calc(env(
 #labMap{min-height:40px;width:100%;background:#1d3836;border:1px solid #50796c;color:var(--mint);font-size:12px}
 @media(max-height:480px){#labMonitor{left:12px;top:76px;transform:none;width:152px}#labMonitor svg{height:15px}}
 
+/* Far Light direction finder. Part of the existing location readout, outside the touch controls. */
+#edenBearing:not([hidden]){display:flex;align-items:center;gap:7px;width:max-content;max-width:100%;margin-top:7px;padding:5px 9px;border-radius:3px;color:#ffcf88;font-size:12px;letter-spacing:.35px;line-height:1.3;font-variant-numeric:tabular-nums}
+#edenBearing i{width:11px;height:14px;background:currentColor;clip-path:polygon(50% 0,100% 100%,50% 73%,0 100%);flex-shrink:0}
+#edenBearing i.aligned{background:#78ffe2}
+#edenBearing:not([hidden]){background:linear-gradient(#78ffe2,#78ffe2) left bottom/var(--reply,0%) 2px no-repeat,rgba(6,21,26,.79)}
+#edenBearing b{color:#e2f1ed;font-weight:400;white-space:nowrap}
+#edenBearing b:empty{display:none}
+@media(max-width:760px),(max-height:520px){#edenBearing:not([hidden]){font-size:10px;gap:5px;margin-top:4px;padding:4px 6px}}
 </style><style>select[data-game-language]{border:1px solid var(--line);border-radius:5px;background:#121d24;color:var(--ink);padding:5px 7px;font:12px system-ui;max-width:9em}#titleContent select[data-game-language]{margin-top:12px}</style>
 </head><body>
 <canvas id="world" tabindex="0" aria-label="FIRST CONTACTS 3D 게임"></canvas>
@@ -211,7 +219,7 @@ body.touch #flightActions #recoverAction{position:fixed;top:auto;right:calc(env(
   <div class="titleFoot"><span>FIRST CONTACTS / <i id="buildNo" style="font-style:normal">0.4.0</i></span><span class="muted">64 SYSTEMS / 512 WORLDS</span><button class="linkButton" id="titleSettings">설정</button></div>
  </div>
  <div id="hud" class="hidden">
-  <div class="topline"><div class="areaLabel"><div class="eyebrow" id="sector">MOTHERSHIP · NØMAD</div><h2 id="area">조종실</h2><div id="signal" class="hidden" aria-live="off"><span>생존 신호</span><b id="signalValue">0</b></div></div><div class="tools"><button id="soundBtn" class="iconButton" title="소리 켜기 또는 끄기" aria-label="소리 전환">♪</button><button id="fullBtn" class="iconButton" title="전체 화면" aria-label="전체 화면">⛶</button><button id="menuBtn" class="iconButton" title="메뉴 / 일시정지">Ⅱ</button></div></div>
+  <div class="topline"><div class="areaLabel"><div class="eyebrow" id="sector">MOTHERSHIP · NØMAD</div><h2 id="area">조종실</h2><div id="signal" class="hidden" aria-live="off"><span>생존 신호</span><b id="signalValue">0</b></div><div id="edenBearing" hidden><i aria-hidden="true"></i><span></span><b></b></div></div><div class="tools"><button id="soundBtn" class="iconButton" title="소리 켜기 또는 끄기" aria-label="소리 전환">♪</button><button id="fullBtn" class="iconButton" title="전체 화면" aria-label="전체 화면">⛶</button><button id="menuBtn" class="iconButton" title="메뉴 / 일시정지">Ⅱ</button></div></div>
   <div id="crosshair"><div id="hitmarker"></div></div><div id="context"></div><div id="pullMeter" class="hidden"><div></div></div>
   <div id="prompt" class="hidden"><kbd>E</kbd><span></span></div>
   <div class="bottomline"><div id="status"><div id="statusTitle">선내 보행</div><div id="statusValue">NØMAD</div></div><div id="controlHint"></div></div>
@@ -251,7 +259,7 @@ body.touch #flightActions #recoverAction{position:fixed;top:auto;right:calc(env(
  <div id="debug" class="hidden"></div>
 </div>
 
-<script src="game-i18n.js?v=1"></script>
+<script src="game-i18n.js?v=2"></script>
 <script>
 /* Loads manifest.js fresh every time, then the files it names (core, planets, main) in order. */
 (function () {
