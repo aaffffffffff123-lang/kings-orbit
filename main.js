@@ -16,9 +16,7 @@
       this.currentInteract = null;
       this.save = new K.SaveManager();
       this.settings = this.save.data.settings;
-      this.engine = new K.Engine(document.getElementById('world'));
-      this.engine.quality = this.settings.quality;
-      this.engine.resize();
+      this.engine = new K.Engine(document.getElementById('world'), this.settings.quality);
       this.input = new K.Input(this.engine.canvas);
       this.input.sensitivity = this.settings.sensitivity;
       this.audio = new K.AudioSystem();
@@ -30,7 +28,7 @@
       this.cloud = new K.CloudSave(this);
       this.cloudUI = new K.CloudUI(this);
       this.input.onPause = () => {
-        if (this.busy || this.ui.starting) return;
+        if (this.busy || this.ui.starting || this.contextLost || this.graphicsFailed) return;
         if (this.interior.labPose?.table) this.interior.leaveTable();
         else if (this.paused) this.ui.close();
         else this.ui.menu();
@@ -40,34 +38,37 @@
       };
       // Phones drop the GPU context in the background. Wait for it to come back and rebuild, instead of failing.
       this.contextLost = false;
+      this.graphicsFailed = false;
       this.engine.canvas.addEventListener('webglcontextlost', e => {
         e.preventDefault();
-        console.warn('WebGL context lost; waiting for the browser to restore it.');
+        if (this.contextLost || this.graphicsFailed) return;
         this.contextLost = true;
+        this.input.clear();
         this.audio.hold(true);
+        document.exitPointerLock?.();
+        this.watchGraphics();
       });
       this.engine.canvas.addEventListener('webglcontextrestored', () => {
+        if (!this.contextLost || this.graphicsFailed) return;
         try {
           this.engine.restore();
-          console.warn('WebGL context restored.');
           this.contextLost = false;
+          this.watchGraphics();
+          this.input.clear();
+          this.last = performance.now();
+          this.syncQuality();
           if (!this.paused && !document.hidden) this.audio.hold(false);
         } catch (e) {
-          this.paused = true;
-          this.ui.fatal(
-            new Error('그래픽 연결이 중단되었습니다. 다른 탭을 닫은 뒤 다시 시도해 주세요. 저장된 트로피는 유지됩니다.'),
-          );
+          this.failGraphics(new Error('그래픽 연결이 중단되었습니다. 다른 탭을 닫은 뒤 다시 시도해 주세요. 저장된 트로피는 유지됩니다.', { cause: e }));
         }
       });
-      // Hidden tab or minimized window: every sound stops at once and resumes only when play resumes.
+      // Time spent in a background tab does not count against the recovery window.
       document.addEventListener('visibilitychange', () => {
+        if (this.contextLost) this.watchGraphics();
         if (document.hidden) this.audio.hold(true);
-        else {
-          this.engine.resize();
-          if (this.started && !this.paused && !this.contextLost) this.audio.hold(false);
-        }
+        else if (this.resizeGraphics() && !this.paused) this.audio.hold(false);
       });
-      window.addEventListener('resize', () => this.engine.resize());
+      window.addEventListener('resize', () => this.resizeGraphics());
       window.addEventListener('pagehide', () => this.persist());
       window.addEventListener('beforeunload', () => this.persist());
       this.debugMode = new URLSearchParams(location.search).has('debug');
@@ -80,8 +81,42 @@
       this.ui.loading(true);
       requestAnimationFrame(t => this.frame(t));
     }
+    watchGraphics() {
+      clearTimeout(this.graphicsNotice);
+      clearTimeout(this.graphicsRetry);
+      this.ui.hideGraphicsWait();
+      if (!this.contextLost || this.graphicsFailed || document.hidden) return;
+      // The game loop is suspended, so use real timers and keep listening even after offering a retry.
+      this.graphicsNotice = setTimeout(() => this.ui.showGraphicsWait(false), 1500);
+      this.graphicsRetry = setTimeout(() => this.ui.showGraphicsWait(true), 8000);
+    }
+    failGraphics(error) {
+      this.graphicsFailed = true;
+      this.paused = true;
+      this.watchGraphics();
+      this.audio.hold(true);
+      this.ui.fatal(error);
+      GameLocale.setText(document.querySelector('#fatal h2'), '게임 화면을 표시할 수 없습니다.');
+    }
+    syncQuality() {
+      const select = document.getElementById('quality');
+      if (select) select.value = this.engine.quality;
+    }
+    resizeGraphics() {
+      if (this.contextLost || this.graphicsFailed) return false;
+      const before = this.engine.quality;
+      try {
+        this.engine.resize();
+        if (before !== this.engine.quality) this.syncQuality();
+        return true;
+      } catch (e) {
+        // A lost context delivers its own event. Other failures must not silently kill the frame loop.
+        if (!this.engine.gl.isContextLost()) this.failGraphics(e);
+        return false;
+      }
+    }
     start() {
-      if (this.started) return;
+      if (this.started || this.graphicsFailed) return;
       this.started = true;
       this.paused = false;
       this.input.enabled = true;
@@ -324,11 +359,10 @@
     frame(now) {
       const raw = Math.max(0, (now - this.last) / 1000);
       this.last = now;
-      if (this.contextLost) {
-        requestAnimationFrame(t => this.frame(t));
+      if (!this.resizeGraphics()) {
+        if (!this.graphicsFailed) requestAnimationFrame(t => this.frame(t));
         return;
       }
-      this.engine.resize();
       let dt = Math.min(raw, 0.04);
       this.time += dt;
       try {
@@ -404,9 +438,9 @@
         this.qualityTimer += raw;
         if (this.qualityTimer > 4 && !this.paused && !this.busy) {
           this.qualityTimer = 0;
-          if (this.settings.quality === 'balanced' && this.fps < 26 && this.engine.resolutionScale > 0.62) {
+          if (this.engine.quality === 'balanced' && this.fps < 26 && this.engine.resolutionScale > 0.62) {
             this.engine.resolutionScale = Math.max(0.62, this.engine.resolutionScale - 0.12);
-            this.engine.resize();
+            this.resizeGraphics();
           }
         }
         if (this.debugMode) this.debugOverlay();

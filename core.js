@@ -925,7 +925,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     }
   }
   class Engine {
-    constructor(canvas) {
+    constructor(canvas, quality = 'balanced') {
       this.canvas = canvas;
       const gl = canvas.getContext('webgl2', {
         antialias: false,
@@ -943,7 +943,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.gen = 0;
       this.frameId = 0;
       this.locations = new Map();
-      this.quality = 'balanced';
+      // Effective quality belongs to this session. Only an explicit choice changes the save.
+      this.quality = quality;
       this.resolutionScale = 1;
       this.camera = { p: [0, 2, 0], yaw: 0, pitch: 0, roll: 0, fov: 73 };
       this.vp = M.id();
@@ -986,9 +987,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.addGeometry('feather', geomSphere(8, 5));
       this.addGeometry('frustum', geomCylinder(16, 0.55));
       this.addGeometry('haloRing', geomTorus(0.72, 0.07, 14, 3));
-      this.fbo = gl.createFramebuffer();
-      this.texture = gl.createTexture();
-      this.depth = gl.createRenderbuffer();
+      this.targetsReady = false;
+      this.fbo = this.texture = this.depth = null;
       this.fsVao = gl.createVertexArray();
       this.resize();
       gl.enable(gl.DEPTH_TEST);
@@ -1063,13 +1063,36 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     }
     resize() {
       const gl = this.gl;
-      let ratios = { low: 0.8, balanced: 1, high: 1.5 };
-      const d = Math.min(devicePixelRatio || 1, ratios[this.quality]) * this.resolutionScale;
+      const cap = this.quality === 'low' ? 0.8 : this.quality === 'high' ? 1.5 : 1;
+      const d = Math.min(devicePixelRatio || 1, cap) * this.resolutionScale;
       const w = Math.max(2, Math.round(innerWidth * d)),
         h = Math.max(2, Math.round(innerHeight * d));
-      if (this.canvas.width === w && this.canvas.height === h) return;
+      if (this.targetsReady && this.canvas.width === w && this.canvas.height === h) return;
+      this.targetsReady = false;
+      try {
+        this.allocateTargets(w, h);
+        this.targetsReady = true;
+      } catch (error) {
+        if (gl.isContextLost()) throw error;
+        // Release both attachments before retrying. A failed allocation may leave old storage in place.
+        gl.deleteFramebuffer(this.fbo);
+        gl.deleteTexture(this.texture);
+        gl.deleteRenderbuffer(this.depth);
+        this.fbo = this.texture = this.depth = null;
+        if (this.quality === 'low') throw new Error('렌더링 버퍼를 만들지 못했습니다.', { cause: error });
+        console.warn('Retrying with low graphics quality.', error);
+        this.quality = 'low';
+        this.resize();
+      }
+    }
+    allocateTargets(w, h) {
+      const gl = this.gl;
       this.canvas.width = w;
       this.canvas.height = h;
+      this.fbo ??= gl.createFramebuffer();
+      this.texture ??= gl.createTexture();
+      this.depth ??= gl.createRenderbuffer();
+      if (!this.fbo || !this.texture || !this.depth) throw new Error('렌더링 버퍼를 만들지 못했습니다.');
       gl.bindTexture(gl.TEXTURE_2D, this.texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -1081,9 +1104,10 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
-        throw new Error('렌더링 버퍼를 만들지 못했습니다.');
+      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (gl.getError() === gl.OUT_OF_MEMORY || status !== gl.FRAMEBUFFER_COMPLETE)
+        throw new Error('렌더링 버퍼를 만들지 못했습니다.');
     }
     render(root, time, overlay = null) {
       const gl = this.gl,
@@ -1457,12 +1481,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.geometries = {};
       this.sources = {};
       for (const [name, g] of Object.entries(sources)) this.addGeometry(name, g);
-      this.fbo = gl.createFramebuffer();
-      this.texture = gl.createTexture();
-      this.depth = gl.createRenderbuffer();
+      this.targetsReady = false;
+      this.fbo = this.texture = this.depth = null;
       this.fsVao = gl.createVertexArray();
-      this.canvas.width = 1;
-      this.canvas.height = 1;
       this.resize();
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
@@ -5146,13 +5167,18 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         `<div class="eyebrow">NØMAD / SHIP SYSTEMS</div><h2>${g.started ? '잠시 정박' : '항해 설정'}</h2>${g.cloudUI?.menuRow() || ''}<div class="panelRow"><span>언어</span>${GameLocale.picker()}</div><div class="panelRow"><label for="quality">화면 품질</label><select id="quality"><option value="low">저사양</option><option value="balanced">균형</option><option value="high">높음</option></select></div><div class="panelRow"><label for="volume">소리</label><input id="volume" type="range" min="0" max="1" step=".05" value="${s.volume}"></div><div class="panelRow"><label for="sensitivity">시선 감도</label><input id="sensitivity" type="range" min=".3" max="2" step=".05" value="${s.sensitivity}"></div><div class="panelRow"><label for="shake">충돌 화면 흔들림</label><input id="shake" type="range" min="0" max="1" step=".05" value="${s.shake}"></div><div class="panelRow"><label for="touchSetting">화면 터치 조작 표시</label><input id="touchSetting" type="checkbox" ${g.input.mobile ? 'checked' : ''}></div><div class="panelActions"><button class="primary" id="resume">${g.started ? '항해 계속' : '닫기'} ↗</button><button class="secondary" id="helpBtn">조작 안내</button>${g.started && g.mode === 'interior' ? '<button class="secondary" id="holdMenu">화물칸</button>' : ''}</div><div class="panelActions slim"><button class="secondary" id="exportSave">저장 내보내기</button><button class="secondary" id="importSave">저장 불러오기</button><input id="importInput" type="file" accept=".json,application/json"></div><div class="panelActions slim"><button class="ghost danger" id="resetBtn">진행 기록 초기화</button></div><div class="finePrint">자동 저장: 왕의 머리 회수 · 행성 귀환 · 주기적 항해 저장<br>로컬 파일·시크릿 모드에서는 저장이 제한될 수 있습니다. 저장 파일을 따로 보관할 수 있습니다.<br>FIRST CONTACTS ${K.BUILD || ''} · 상륙 가능한 행성 ${g.universe.planets.filter(p => g.universe.surfaceReady(p.id) && !g.universe.destroyed(p.id)).length}개 / 512개 세계</div>`,
       );
       if ($('holdMenu')) $('holdMenu').onclick = () => this.openHold();
-      $('quality').value = s.quality;
+      $('quality').value = g.engine.quality;
       $('quality').onchange = e => {
-        s.quality = e.target.value;
-        g.engine.quality = s.quality;
-        g.engine.resolutionScale = 1;
-        g.engine.resize();
-        g.persist();
+        const requested = e.target.value;
+        if (!g.contextLost && !g.graphicsFailed) {
+          g.engine.quality = requested;
+          g.engine.resolutionScale = 1;
+          if (g.resizeGraphics() && g.engine.quality === requested) {
+            s.quality = requested;
+            g.persist();
+          }
+        }
+        e.target.value = g.engine.quality;
       };
       for (const id of ['volume', 'sensitivity', 'shake'])
         $(id).oninput = e => {
@@ -5311,7 +5337,25 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       );
       $('closeInspect').onclick = () => this.close();
     }
+    showGraphicsWait(retry) {
+      const panel = $('fatal');
+      if (!this.waitingForGraphics && !panel.classList.contains('hidden')) return;
+      this.waitingForGraphics = true;
+      GameLocale.setText(panel.querySelector('h2'), '게임 화면을 복구하는 중입니다.');
+      GameLocale.setText($('fatalText'), retry ? '계속 기다리거나 마지막 저장 지점부터 다시 시작할 수 있습니다.' : '');
+      panel.querySelector('.panelActions').classList.toggle('hidden', !retry);
+      panel.classList.remove('hidden');
+    }
+    hideGraphicsWait() {
+      if (!this.waitingForGraphics) return;
+      this.waitingForGraphics = false;
+      const panel = $('fatal');
+      panel.classList.add('hidden');
+      panel.querySelector('.panelActions').classList.remove('hidden');
+      GameLocale.setText(panel.querySelector('h2'), '항해를 시작하지 못했습니다.');
+    }
     fatal(err) {
+      this.hideGraphicsWait();
       // the mouse must come free, or the button below cannot be clicked
       try {
         document.exitPointerLock?.();
@@ -6540,7 +6584,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     refreshVisuals() {
       const candidates = this.universe.planets.map(def => ({ def, d: M.dist(this.position, def.position) }));
       candidates.sort((a, b) => a.d - b.d);
-      const keep = new Set(candidates.slice(0, this.game.settings.quality === 'low' ? 18 : 32).map(x => x.def.id));
+      const keep = new Set(candidates.slice(0, this.game.engine.quality === 'low' ? 18 : 32).map(x => x.def.id));
       keep.add(this.target.id);
       for (const b of this.weapons.bursts) keep.add(b.def.id);
       for (const m of this.weapons.missiles) keep.add(m.def.id);
@@ -6584,7 +6628,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           burst = this.weapons.bursts.find(b => b.final && b.def.id === def.id);
         const ruptured = destroyed && (!burst || burst.t > 0.42);
         body.globe.visible = !ruptured;
-        body.globe.geo = dist < def.radius * 14 && this.game.settings.quality !== 'low' ? 'planet' : 'sphere';
+        body.globe.geo = dist < def.radius * 14 && this.game.engine.quality !== 'low' ? 'planet' : 'sphere';
         const hh = this.universe.hits(def.id),
           wob = hh >= 4 ? 1 : 0;
         body.globe.r[1] += dt * 0.006;
@@ -8558,7 +8602,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.camFwd = [0, 0, -1];
       this.camRight = [1, 0, 0];
       // Crowd detail follows the frame rate: phones keep moving even in a big crowd.
-      this.lodScale = this.game.settings.quality === 'low' ? 0.5 : 1;
+      this.lodScale = this.game.engine.quality === 'low' ? 0.5 : 1;
       this.lodClock = 0;
       this.grid = new Map();
     }
@@ -9479,7 +9523,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       if (this.lodClock > 1.5) {
         this.lodClock = 0;
         const fps = this.game.fps || 60,
-          top = this.game.settings.quality === 'low' ? 0.55 : 1;
+          top = this.game.engine.quality === 'low' ? 0.55 : 1;
         if (fps < 34) this.lodScale = Math.max(0.35, this.lodScale * 0.82);
         else if (fps > 52) this.lodScale = Math.min(top, this.lodScale * 1.08);
         else this.lodScale = Math.min(top, this.lodScale);
@@ -10430,7 +10474,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     render() {
       const live = this.living,
         shade = this.shade,
-        shadows = this.game.settings.quality !== 'low' && !this.engine.noShadows;
+        shadows = this.game.engine.quality !== 'low' && !this.engine.noShadows;
       for (const g in live) live[g].count = 0;
       for (const g in shade) shade[g].count = 0;
       const cam = this.engine.camera.p,
@@ -11778,7 +11822,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     }
     emit(p, count, color, speed = 12, life = 2, gravity = true) {
       if (this.disposed) return;
-      const limit = this.game.settings.quality === 'low' ? 90 : 190;
+      const limit = this.game.engine.quality === 'low' ? 90 : 190;
       for (let i = 0; i < count; i++) {
         if (this.fragments.length >= limit) {
           const f = this.fragments.shift();

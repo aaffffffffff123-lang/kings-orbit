@@ -1165,7 +1165,7 @@
     updateEyes(dt, ship, pulling) {
       const S = this.store,
         cam = this.game.engine.camera.p,
-        lod = this.game.settings.quality === 'low' ? 0.6 : 1;
+        lod = this.game.engine.quality === 'low' ? 0.6 : 1;
       for (const e of this.eyes) {
         const far = Math.hypot(e.x - cam[0], e.z - cam[2]);
         if (e.burst) {
@@ -1254,7 +1254,7 @@
         want = want * (1 - t.recoil) - t.recoil * 0.7;
         t.lean = M.damp(t.lean, want, 2.2, dt);
         const far = Math.hypot(t.x - cam[0], t.z - cam[2]),
-          draw = far < t.c.far * (this.game.settings.quality === 'low' ? 0.6 : 1);
+          draw = far < t.c.far * (this.game.engine.quality === 'low' ? 0.6 : 1);
         if (!draw && far > 260) continue; // out of sight and out of reach: nothing to pose
         const n = t.cut,
           seg = t.seg,
