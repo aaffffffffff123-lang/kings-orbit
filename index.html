@@ -196,6 +196,17 @@ body.touch #flightActions #recoverAction{position:fixed;top:auto;right:calc(env(
 #edenBearing b{color:#e2f1ed;font-weight:400;white-space:nowrap}
 #edenBearing b:empty{display:none}
 @media(max-width:760px),(max-height:520px){#edenBearing:not([hidden]){font-size:10px;gap:5px;margin-top:4px;padding:4px 6px}}
+@supports not (inset: 0) {
+  #world, #ui, #title, .panelBackdrop, .loading, #transition, #damageFlash, #touch, #worldLabels, #tableTools {
+    top: 0; right: 0; bottom: 0; left: 0;
+  }
+  .orbitMark:after {
+    top: 10px; right: -8px; bottom: 10px; left: -8px;
+  }
+  #hitmarker {
+    top: -4px; right: -4px; bottom: -4px; left: -4px;
+  }
+}
 </style><style>select[data-game-language]{border:1px solid var(--line);border-radius:5px;background:#121d24;color:var(--ink);padding:5px 7px;font:12px system-ui;max-width:9em}#titleContent select[data-game-language]{margin-top:12px}</style>
 </head><body>
 <canvas id="world" tabindex="0" aria-label="FIRST CONTACTS 3D 게임"></canvas>
