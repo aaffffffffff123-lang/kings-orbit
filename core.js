@@ -1033,11 +1033,11 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.canvas = canvas;
       const gl = (this.gl = openContext(canvas));
       this.maxSize = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 2048);
+      this.gen = 0;
       this.locations = new Map();
       this.orderPrograms();
       this.geometries = {};
       this.sources = {};
-      this.gen = 0;
       this.frameId = 0;
       // Effective quality belongs to this session. Only an explicit choice changes the save.
       this.quality = auto && quality === 'balanced' && this.weakDevice() ? 'low' : quality;
@@ -1108,19 +1108,33 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.compiler = gl.getExtension('KHR_parallel_shader_compile');
       this.ordered = this.mark();
     }
-    // A mark in the GPU's queue, and whether the GPU has come that far. Neither one waits. Ask once a frame: frames that keep
-    // coming for five seconds mean the GPU is not stuck, whatever its driver says about the mark.
+    // A browser callback proves nothing about the GPU queue. Never turn a timeout into a signal.
     mark() {
-      const gl = this.gl,
-        sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      const gl = this.gl, sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
-      return { sync, asked: 0 };
+      return { sync, gen: this.gen, target: this.targetVersion };
+    }
+    dropMark(mark) {
+      if (mark?.sync && mark.gen === this.gen && !this.gl.isContextLost()) this.gl.deleteSync(mark.sync);
+      if (mark) mark.sync = null;
     }
     reached(mark) {
       const gl = this.gl;
-      if (mark.sync && gl.getSyncParameter(mark.sync, gl.SYNC_STATUS) !== gl.SIGNALED && ++mark.asked < 300) return false;
-      gl.deleteSync(mark.sync);
-      return true;
+      if (!mark || gl.isContextLost() || mark.gen !== this.gen) return false;
+      const status = mark.sync ? gl.getSyncParameter(mark.sync, gl.SYNC_STATUS) : null;
+      if (gl.isContextLost()) return false;
+      if (status === gl.SIGNALED) {
+        this.dropMark(mark);
+        return true;
+      }
+      if (status == null) {
+        // A replacement fence follows the same commands. If the driver cannot track them, offer retry.
+        this.dropMark(mark);
+        if (mark.retried) throw new GraphicsError('게임 화면을 표시할 수 없습니다.', 'WebGL sync unavailable');
+        mark.retried = true;
+        mark.sync = this.mark().sync;
+      }
+      return false;
     }
     // True once there is something to draw with. Called every frame until then: first the programs, then the buffers.
     prepare() {
@@ -1253,6 +1267,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       return false;
     }
     orderTargets() {
+      this.targetVersion = (this.targetVersion || 0) + 1;
       const gl = this.gl,
         w = this.width,
         h = this.height;
@@ -5674,6 +5689,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       try {
         await fn();
         await new Promise(r => setTimeout(r, 400));
+        // No extra delay on a normal descent. Never reveal an unconfirmed surface.
+        if (white) await this.game.waitForSurface?.();
       } finally {
         el.classList.remove('show');
         await new Promise(r => setTimeout(r, 520));
@@ -5743,7 +5760,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           if (g.resizeGraphics() && g.engine.quality === requested) {
             s.quality = requested;
             s.qualityPicked = true; // from now on the game does not lower it by guessing
-            g.trialDone?.(true);
+            g.confirmQuality?.();
             g.persist();
           }
         }

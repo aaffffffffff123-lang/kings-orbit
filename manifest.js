@@ -8,7 +8,7 @@ if (!window.GameLocale) {
   document.head.appendChild(locale);
 }
 window.KO = Object.assign(window.KO || {}, {
-  BUILD: '0.7.0.0',
+  BUILD: '0.7.0.1',
   BUNDLED: false,
   SurfaceFiles: {
     eden: 'eden.js',
