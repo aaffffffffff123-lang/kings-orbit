@@ -189,7 +189,7 @@ layout(location=4) in vec4 i2;
 layout(location=5) in vec4 i3;
 layout(location=6) in vec4 iColor;
 layout(location=7) in vec4 iProps;
-uniform mat4 uVP;uniform float uShadow;uniform vec3 uSun;uniform vec3 uCamera;uniform vec4 uLife;uniform float uTime;
+uniform mat4 uVP;uniform float uShadow;uniform float uShadowY;uniform vec3 uSun;uniform vec3 uCamera;uniform vec4 uLife;uniform float uTime;
 uniform float uGlobeRadius;uniform mat4 uGlobeView;
 out vec3 vWorld;out vec3 vNormal;out vec3 vLocal;out vec4 vColor;out vec4 vProps;out vec3 vCam;out float vAO;
 float beatShape(float b){return exp(-fract(b)*9.)+.55*exp(-fract(b-.27)*9.);}
@@ -219,7 +219,7 @@ if(iProps.y>28.5&&iProps.y<29.5){float h=clamp(aPos.y+.5,0.,1.);float sx=length(
 if(iProps.y>29.5&&iProps.y<30.5){float sp=floor(iProps.w);float ph=fract(iProps.w);float f=fract(uTime*sp*.1+ph);w.y-=f*iProps.z;w.x+=sin(uTime*1.7+ph*40.)*.9*f;w.z+=cos(uTime*1.3+ph*31.)*.9*f;}
 if(iProps.y>31.5&&iProps.y<32.5){float a=uTime*iProps.z;float c=cos(a),s=sin(a);w.xz=vec2(c*w.x+s*w.z,-s*w.x+c*w.z);}
 if(iProps.y>33.5&&iProps.y<34.5){float rr=3.+fract(iProps.w*3.17)*8.;vec2 dir=normalize(model[3].xz+vec2(1e-4));w.xz+=dir*cos(fph)*rr;w.y+=sin(fph)*rr*.85;float a=uTime*iProps.z;float c=cos(a),s=sin(a);w.xz=vec2(c*w.x+s*w.z,-s*w.x+c*w.z);}
-if(uShadow>.5){w.x-=uSun.x/uSun.y*w.y;w.z-=uSun.z/uSun.y*w.y;w.y=.048;}vWorld=w.xyz;vLocal=aPos;vAO=length(aNormal);mat3 n=mat3(model);vNormal=normalize(n*(an/vec3(dot(n[0],n[0]),dot(n[1],n[1]),dot(n[2],n[2]))));vColor=iColor;vProps=iProps;
+if(uShadow>.5){float up=w.y-uShadowY;w.x-=uSun.x/uSun.y*up;w.z-=uSun.z/uSun.y*up;w.y=uShadowY;}vWorld=w.xyz;vLocal=aPos;vAO=length(aNormal);mat3 n=mat3(model);vNormal=normalize(n*(an/vec3(dot(n[0],n[0]),dot(n[1],n[1]),dot(n[2],n[2]))));vColor=iColor;vProps=iProps;
 if(uGlobeRadius>0.){
  if(iProps.y==40.){
   vLocal=w.xyz; w=uGlobeView*w; vNormal=mat3(uGlobeView)*vNormal;
@@ -641,13 +641,36 @@ float fog=1.-exp(-dist*uFogD);lit=mix(lit,uFog,fog);outColor=vec4(lit,alpha);}`;
 precision highp float;out vec2 uv;
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0.,1.);}`;
   const skyFrag = `#version 300 es
-precision highp float;in vec2 uv;out vec4 outColor;uniform float uAspect,uFov,uTime,uSurface,uAtmosphere,uWarp;uniform mat4 uRotation;uniform vec3 uSun,uSkyOffset,uSkyTop,uSkyHorizon,uSkyCloud;uniform float uSkyStyle;
+precision highp float;in vec2 uv;out vec4 outColor;uniform float uAspect,uFov,uTime,uSurface,uAtmosphere,uWarp;uniform mat4 uRotation;uniform vec3 uSun,uSkyOffset,uSkyTop,uSkyHorizon,uSkyCloud;uniform float uSkyStyle;uniform vec4 uPuff;
 ${noiseGL}
+// hash() gives the same value when two axes change places, so a sky made of it is its own mirror image. These do not.
+float hash2(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float noise2(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(hash2(i),hash2(i+vec3(1,0,0)),f.x),mix(hash2(i+vec3(0,1,0)),hash2(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash2(i+vec3(0,0,1)),hash2(i+vec3(1,0,1)),f.x),mix(hash2(i+vec3(0,1,1)),hash2(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm2(vec3 p){return noise2(p)*.53+noise2(p*2.03)*.27+noise2(p*4.13)*.13+noise2(p*8.37)*.07;}
+float hash3(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float noise3(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(hash3(i),hash3(i+vec2(1,0)),f.x),mix(hash3(i+vec2(0,1)),hash3(i+vec2(1,1)),f.x),f.y);}
+float puff(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*noise3(p);p=mat2(1.6,1.2,-1.2,1.6)*p+vec2(3.7,9.1);a*=.5;}return v*1.0667;}
+// The sky of a settled world, seen from its ground. uPuff: where in the clouds it lies, how clear it is, how small they are.
+vec3 settledSky(vec3 rd,vec3 sun,float sund){
+ vec3 sky=mix(uSkyHorizon,uSkyTop,pow(clamp(rd.y*.7+.24,0.,1.),.5));
+ if(uSkyStyle>2.5){vec3 cell=rd*230.;vec3 o=fract(cell)-.5;sky+=vec3(1.,.95,.85)*step(.9965,hash2(floor(cell)))*pow(max(0.,1.-length(o)*2.2),2.)*smoothstep(.12,.5,rd.y)*1.3;}
+ if(uSkyStyle<1.5){float curtain=exp(-pow((rd.y-.32-.13*sin(rd.x*5.+uTime*.035))*17.,2.));sky+=vec3(.04,.16,.17)*curtain*(.45+.55*noise2(rd*17.+uTime*.03));}
+ sky+=uSkyCloud*pow(max(sund,0.),40.)*.14;
+ if(rd.y>.012){
+  vec2 q=rd.xz/(rd.y+.22)*uPuff.w+uPuff.xy+uTime*vec2(.006,.002);
+  float d=puff(q),lee=puff(q+normalize(sun.xz+vec2(.001))*.17);
+  float body=smoothstep(uPuff.z,uPuff.z+.11,d)*smoothstep(.012,.15,rd.y);
+  float lit=clamp((d-lee)*3.2+.6,0.,1.);
+  sky=mix(sky,mix(mix(sky,uSkyCloud,.5),uSkyCloud*1.04,lit),body*.86);
+ }
+ return sky;
+}
 void main(){vec2 st=uv*2.-1.;vec3 rd=normalize((uRotation*vec4(st.x*uAspect*uFov,st.y*uFov,-1.,0.)).xyz);vec3 sun=normalize(uSun);float sund=dot(rd,sun);
+if(uPuff.w>0.&&uSurface>.999&&uAtmosphere<.001&&uWarp<.001){outColor=vec4(settledSky(rd,sun,sund),1.);return;}
 vec3 space=vec3(.004,.008,.017);float band=exp(-pow((rd.y+.28*rd.x-.06)*4.,2.));float n=fbm(rd*3.5+4.);space+=vec3(.027,.038,.061)*band*n;space+=vec3(.027,.014,.045)*pow(fbm(rd*6.+7.),3.);
 vec3 cell=rd*680.;float star=pow(max(0.,hash(floor(cell))-.993)/.007,6.);vec3 offset=fract(cell)-.5;star*=exp(-dot(offset,offset)*10.);space+=vec3(.66,.78,1.)*star*2.;vec3 c2=rd*175.;float s2=step(.9992,hash(floor(c2)))*pow(max(0.,1.-length(fract(c2)-.5)*1.7),5.);space+=vec3(1.,.77,.5)*s2*1.8;
 space+=vec3(.47,.59,.78)*pow(max(sund,0.),650.)*.45;space+=vec3(1.)*smoothstep(.99995,.99998,sund);
-float h=clamp(rd.y*.7+.24,0.,1.);vec3 sky=mix(vec3(.69,.82,.73),vec3(.1,.36,.47),pow(h,.4));sky+=vec3(.6,.44,.21)*pow(max(sund,0.),36.)*.28;sky+=vec3(1.,.87,.55)*smoothstep(.9994,.99965,sund);float cloud=fbm(rd*6.+vec3(uTime*.008,0.,0.));sky=mix(sky,vec3(.89,.87,.70),smoothstep(.57,.72,cloud)*smoothstep(.03,.2,rd.y)*.57);if(uSkyStyle>3.5){
+float h=clamp(rd.y*.7+.24,0.,1.);vec3 sky=mix(vec3(.69,.82,.73),vec3(.1,.36,.47),pow(h,.4));sky+=vec3(.6,.44,.21)*pow(max(sund,0.),36.)*.28;sky+=vec3(1.,.87,.55)*smoothstep(.9994,.99965,sund);float cloud=fbm2(rd*6.+vec3(uTime*.008,0.,0.));sky=mix(sky,vec3(.89,.87,.70),smoothstep(.57,.72,cloud)*smoothstep(.03,.2,rd.y)*.57);if(uSkyStyle>3.5){
  float hh=clamp(rd.y,-.3,1.);
  vec3 base=mix(uSkyHorizon,uSkyTop,smoothstep(-.06,.5,hh));
  float sm=fbm(rd*2.6+vec3(uTime*.012,uTime*.004,0.)),sm2=fbm(rd*6.5+vec3(-uTime*.02,0.,uTime*.01));
@@ -671,7 +694,7 @@ if(uAtmosphere>.001){
  float glow=pow(max(sund,0.),16.);
  upper+=vec3(.48,.32,.14)*glow*.55;
  upper+=vec3(1.,.86,.61)*smoothstep(.9992,.99965,sund);
- float highCloud=smoothstep(.53,.70,fbm(rd*6.2+uSkyOffset+vec3(uTime*.006,4.,2.)))*smoothstep(.06,.48,elevation);
+ float highCloud=smoothstep(.53,.70,fbm2(rd*6.2+uSkyOffset+vec3(uTime*.006,4.,2.)))*smoothstep(.06,.48,elevation);
  upper=mix(upper,vec3(.93,.93,.87),highCloud*.69);
  vec3 q=vec3(rd.x/max(-elevation,.14),0.,rd.z/max(-elevation,.14))*.65+uSkyOffset;
  float banks=fbm(q+vec3(uTime*.004,7.,3.));
@@ -701,9 +724,11 @@ if(uWarp>.001){
  environment+=vec3(.28,.49,.68)*line*run*smoothstep(.12,.6,r)*step(.78,rnd)*uWarp*.7;
 }
 outColor=vec4(environment,1.);}`;
+  // exposure, curve, saturation of the finished picture; a world may bring its own
+  const LOOK = (K.LOOK = [1.12, 0.85, 1]);
   const postFrag = `#version 300 es
-precision highp float;in vec2 uv;out vec4 outColor;uniform sampler2D uTex;uniform vec2 uPixel;uniform float uTime,uGlow,uImpact;
-void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for(int x=-1;x<=1;x++){for(int y=-1;y<=1;y++){vec3 q=texture(uTex,p+vec2(x,y)*uPixel*5.).rgb;b+=max(q-.68,0.)/(1.+float(x*x+y*y));}}}c+=b*.15*uGlow;float vignette=1.-.22*pow(length(uv-.5)*1.25,2.);c*=vignette;c=mix(c,c*vec3(1.12,.83,.62),uImpact*.25);c=vec3(1.)-exp(-c*1.12);c=pow(c,vec3(.85));float grain=fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.9898,78.233)))*43758.5453);c+=(grain-.5)/230.;outColor=vec4(c,1.);}`;
+precision highp float;in vec2 uv;out vec4 outColor;uniform sampler2D uTex;uniform vec2 uPixel;uniform float uTime,uGlow,uImpact;uniform vec3 uLook;
+void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for(int x=-1;x<=1;x++){for(int y=-1;y<=1;y++){vec3 q=texture(uTex,p+vec2(x,y)*uPixel*5.).rgb;b+=max(q-.68,0.)/(1.+float(x*x+y*y));}}}c+=b*.15*uGlow;float vignette=1.-.22*pow(length(uv-.5)*1.25,2.);c*=vignette;c=mix(c,c*vec3(1.12,.83,.62),uImpact*.25);c=vec3(1.)-exp(-c*uLook.x);c=pow(c,vec3(uLook.y));c=max(mix(vec3(dot(c,vec3(.299,.587,.114))),c,uLook.z),0.);float grain=fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.9898,78.233)))*43758.5453);c+=(grain-.5)/230.;outColor=vec4(c,1.);}`;
   // A failure told in a sentence the player can act on. What the browser or driver said goes in detail.
   class GraphicsError extends Error {
     constructor(message, detail = '') {
@@ -866,6 +891,56 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     }
     return { p, n, idx };
   }
+  // An outline [x, z] raised into a flat-sided solid, top 1 wide or drawn in towards a point. Outlines a fan cannot fill bring their caps.
+  function geomFlat(pts, top = 1, caps = null) {
+    const p = [],
+      n = [],
+      idx = [],
+      N = pts.length;
+    for (let i = 0; i < N; i++) {
+      const a = pts[i],
+        b = pts[(i + 1) % N],
+        dx = b[0] - a[0],
+        dz = b[1] - a[1],
+        len = Math.hypot(dx, dz) || 1,
+        out = Math.abs(a[0] * b[1] - a[1] * b[0]) / len,
+        o = p.length / 3;
+      p.push(a[0], -0.5, a[1], a[0] * top, 0.5, a[1] * top, b[0], -0.5, b[1], b[0] * top, 0.5, b[1] * top);
+      for (let k = 0; k < 4; k++) n.push(-dz / len, (1 - top) * out, dx / len);
+      idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+    }
+    const fan = caps || pts.map((_, i) => [N, i, (i + 1) % N]);
+    for (const y of [0, 1]) {
+      const o = p.length / 3,
+        k = y ? top : 1;
+      for (const [x, z] of pts.concat([[0, 0]])) {
+        p.push(x * k, y - 0.5, z * k);
+        n.push(0, y ? 1 : -1, 0);
+      }
+      for (const [a, b, c] of fan) y ? idx.push(o + a, o + c, o + b) : idx.push(o + a, o + b, o + c);
+    }
+    return { p, n, idx };
+  }
+  const OUTLINE = {
+    tri: [[0, 0.5], [0.5, -0.5], [-0.5, -0.5]],
+    square: [[-0.5, 0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]],
+    star: Array.from({ length: 10 }, (_, i) => [Math.sin((i * Math.PI) / 5) * (i % 2 ? 0.225 : 0.5), Math.cos((i * Math.PI) / 5) * (i % 2 ? 0.225 : 0.5)]),
+  };
+  // a crescent, its horns towards +z
+  function geomMoon(seg = 12) {
+    const outer = [],
+      inner = [],
+      caps = [];
+    for (let i = 0; i <= seg; i++) {
+      const a = 0.7 + ((Math.PI * 2 - 1.4) * i) / seg,
+        b = 0.984 + ((Math.PI * 2 - 1.968) * i) / seg;
+      outer.push([Math.sin(a) * 0.5, Math.cos(a) * 0.5]);
+      inner.push([Math.sin(b) * 0.386, 0.17 + Math.cos(b) * 0.386]);
+    }
+    const last = seg * 2 + 1;
+    for (let i = 0; i < seg; i++) caps.push([i, i + 1, last - i - 1], [i, last - i - 1, last - i]);
+    return geomFlat(outer.concat(inner.reverse()), 1, caps);
+  }
   function geomRing(inner = 0.64, seg = 128) {
     let p = [],
       n = [],
@@ -916,6 +991,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     torus: [45, 'lowTorus', 12, 'haloRing'],
     lowTorus: [12, 'haloRing'],
   };
+  // what stands in for a shape's shadow, unless the shape is right in front of the camera
+  const SHADE = { midSphere: 'lowSphere', sphere: 'lowSphere', lowSphere: 'tinySphere', feather: 'tinySphere', dome: 'lowDome', cylinder: 'lowCyl', cone: 'lowCone', lowTorus: 'haloRing' };
   class Node {
     constructor(geo = null, p = [0, 0, 0], s = [1, 1, 1], color = '#ffffff', props = {}) {
       this.geo = geo;
@@ -1006,6 +1083,10 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.addGeometry('feather', geomSphere(8, 5));
       this.addGeometry('frustum', geomCylinder(16, 0.55));
       this.addGeometry('haloRing', geomTorus(0.72, 0.07, 14, 3));
+      this.addGeometry('prism', geomFlat(OUTLINE.tri));
+      this.addGeometry('pyramid', geomFlat(OUTLINE.square, 0.01));
+      this.addGeometry('star', geomFlat(OUTLINE.star));
+      this.addGeometry('moon', geomMoon());
       this.fsVao = gl.createVertexArray();
     }
     // As far as the browser tells. Safari keeps the memory to itself and reports 4 cores for every iPhone, so cores alone
@@ -1204,7 +1285,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.triangles = 0;
       this.culled = 0;
       this.frameId++;
-      this.vp = M.mm(M.perspective((c.fov * Math.PI) / 180, w / h), M.view(c.p, c.yaw, c.pitch, c.roll));
+      this.vp = M.mm(M.perspective((c.fov * Math.PI) / 180, w / h, this.near || 0.06), M.view(c.p, c.yaw, c.pitch, c.roll));
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
       gl.viewport(0, 0, w, h);
       gl.clearColor(0, 0, 0, 1);
@@ -1232,6 +1313,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       gl.uniform3fv(this.loc(this.sky, 'uSkyHorizon'), this.skyHorizon || [0.69, 0.82, 0.73]);
       gl.uniform3fv(this.loc(this.sky, 'uSkyCloud'), this.skyCloud || [0.89, 0.87, 0.7]);
       gl.uniform1f(this.loc(this.sky, 'uSkyStyle'), this.skyStyle || 0);
+      gl.uniform4fv(this.loc(this.sky, 'uPuff'), this.skyPuff || [0, 0, 0, 0]);
       const skyRotation = M.compose([0, 0, 0], [c.pitch, c.yaw, c.roll]);
       gl.uniformMatrix4fv(
         this.loc(this.sky, 'uRotation'),
@@ -1245,7 +1327,11 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         gl.clear(gl.DEPTH_BUFFER_BIT);
         overlay.p = c.p.slice();
         overlay.r = [c.pitch, c.yaw, c.roll];
+        // the cockpit is closer than the scene's near plane
+        const vp = this.vp;
+        this.vp = M.mm(M.perspective((c.fov * Math.PI) / 180, w / h), M.view(c.p, c.yaw, c.pitch, c.roll));
         this.drawRoot(overlay, time, false);
+        this.vp = vp;
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, w, h);
@@ -1260,6 +1346,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       gl.uniform1f(this.loc(this.post, 'uTime'), time);
       gl.uniform1f(this.loc(this.post, 'uGlow'), this.quality === 'low' ? 0 : 1);
       gl.uniform1f(this.loc(this.post, 'uImpact'), this.impact);
+      gl.uniform3fv(this.loc(this.post, 'uLook'), this.look || LOOK);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.bindVertexArray(null);
     }
@@ -1345,7 +1432,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
             t = n.type;
           // shapes moved by the vertex shader (orbiting, breathing) are kept whatever their resting place
           let seen = !g || t === 32 || t === 34 || t === 9 || this.noCull,
-            geo = n.geo;
+            geo = n.geo,
+            px = 0;
           if (g) {
             const center = globe ? globe.viewPoint(w[12], w[13], w[14], t === 40) : null;
             const x = center ? center[0] : w[12], y = center ? center[1] : w[13], z = center ? center[2] : w[14];
@@ -1365,8 +1453,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
             // far off, the same shape is drawn with fewer facets; it looks the same at that size on screen
             const lod = seen && lodOn && t !== 30 && t !== 32 && t !== 33 && t !== 34 && t !== 9 ? LOD[geo] : null;
             if (lod) {
-              const dx = x - cam[0], dy = y - cam[1], dz = z - cam[2],
-                px = (rr * pxk) / Math.max(0.5, Math.sqrt(dx * dx + dy * dy + dz * dz));
+              const dx = x - cam[0], dy = y - cam[1], dz = z - cam[2];
+              px = (rr * pxk) / Math.max(0.5, Math.sqrt(dx * dx + dy * dy + dz * dz));
               for (let k = 0; k < lod.length; k += 2) if (px < lod[k]) geo = lod[k + 1];
             }
           }
@@ -1385,7 +1473,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
             n.geo !== 'ring' &&
             n.geo !== 'torus'
           )
-            (shadowGroups[geo] ??= []).push(n);
+            (shadowGroups[(lodOn && px < 80 && SHADE[geo]) || geo] ??= []).push(n);
         }
         for (let c of n.children) visit(c);
       };
@@ -1411,6 +1499,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         [true, transparent, false],
       ]) {
         gl.uniform1f(this.loc(this.main, 'uShadow'), isShadow ? 1 : 0);
+        gl.uniform1f(this.loc(this.main, 'uShadowY'), this.shadowY || 0.048);
         if (trans) {
           gl.enable(gl.BLEND);
           gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -1583,6 +1672,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     engine.skyHorizon = (env.skyHorizon || [0.69, 0.82, 0.73]).slice();
     engine.skyCloud = (env.skyCloud || [0.89, 0.87, 0.7]).slice();
     engine.skyStyle = env.skyStyle || 0;
+    engine.skyPuff = env.skyPuff || null;
   };
   K.mesh = (root, geo, p, s, c, props) => root.add(new Node(geo, p, s, c, props));
   K.group = (root, p = [0, 0, 0]) => root.add(new Node(null, p));
@@ -2371,14 +2461,15 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
   };
   const VOWEL_KEYS = Object.keys(VOWELS);
   // Each species speaks through its own body: source wave, pitch range, formant shift and texture.
-  const VOICES = {
+  // Worlds that bring their own people add their voices here.
+  const VOICES = (K.Voices = {
     eden: { wave: 'sawtooth', f0: [250, 360], shift: 1.08, vib: 6.2, depth: 0.035, noise: 0.12, lp: 4200, gain: 1 },
     mycel: { wave: 'square', f0: [120, 185], shift: 0.62, vib: 4.5, depth: 0.05, noise: 0.18, trem: 19, lp: 2100, gain: 1.1 },
     cinder: { wave: 'sawtooth', f0: [105, 160], shift: 0.86, vib: 5.2, depth: 0.03, noise: 0.42, drive: 4, lp: 3000, gain: 0.8 },
     nacre: { wave: 'sine', f0: [380, 560], shift: 1.45, vib: 8.5, depth: 0.025, noise: 0.05, glass: 2.76, q: 11, lp: 7000, gain: 0.85 },
     subject: { wave: 'sawtooth', f0: [200, 290], shift: 1, vib: 6, depth: 0.03, noise: 0.15, lp: 3800, gain: 1 },
     damned: { wave: 'sawtooth', f0: [150, 250], shift: 0.9, vib: 4.2, depth: 0.075, noise: 0.34, drive: 2.2, lp: 2500, gain: 0.95 },
-  };
+  });
 
   /* NICAEA — John Bacchus Dykes, 1861 (public domain). SATB in D major as [midi, beats].
    * Vowels follow Reginald Heber's 1826 text (public domain), one per sung syllable. */
@@ -2677,6 +2768,94 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     success() {
       this.metal();
       setTimeout(() => this.tone(160, 0.7, 0.14, 110), 120);
+    }
+    /* ---------- scanners ---------- */
+    // A sonar-like ping: a clean partial with a bell's overtone, a click on the front, an echo behind.
+    ping(f, d = 0.9, v = 0.1, { delay = 0, echo = 0.32, wob = 0, bend = 1 } = {}) {
+      if (!this.live()) return;
+      const c = this.ctx,
+        t = c.currentTime + delay,
+        out = c.createGain(),
+        fb = c.createGain(),
+        dl = c.createDelay(1);
+      dl.delayTime.value = 0.19;
+      fb.gain.value = echo;
+      out.connect(this.master);
+      out.connect(dl);
+      dl.connect(fb);
+      fb.connect(dl);
+      fb.connect(this.master);
+      for (const [mul, lv, type] of [
+        [1, 1, 'sine'],
+        [2.76, 0.18, 'sine'],
+        [1.002, 0.35, 'triangle'],
+      ]) {
+        const o = c.createOscillator(),
+          g = c.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(f * mul, t);
+        o.frequency.exponentialRampToValueAtTime(f * mul * bend, t + d);
+        if (wob) {
+          const l = c.createOscillator(),
+            lg = c.createGain();
+          l.frequency.value = wob;
+          lg.gain.value = f * mul * 0.025;
+          l.connect(lg);
+          lg.connect(o.frequency);
+          l.start(t);
+          l.stop(t + d + 0.05);
+        }
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(v * lv, t + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+        o.connect(g);
+        g.connect(out);
+        o.start(t);
+        o.stop(t + d + 0.05);
+      }
+      this.noiseHit(0.03, v * 0.6, 6000, out, 'highpass', 3000, delay);
+      setTimeout(() => {
+        try {
+          out.disconnect();
+          dl.disconnect();
+          fb.disconnect();
+        } catch {}
+      }, (delay + d + 2.2) * 1000);
+    }
+    // precision scan: it starts, a line of data arrives (step 1..5 climbs), it stops, it finishes
+    scanStart() {
+      this.noiseHit(0.45, 0.07, 900, null, 'bandpass', 4200, 0, 2.5);
+      this.ping(520, 0.35, 0.06, { echo: 0.12, bend: 1.5 });
+    }
+    scanLine(step = 1) {
+      const f = [660, 740, 830, 990, 1110][Math.max(0, Math.min(4, step - 1))];
+      this.ping(f, 0.5, 0.085, { echo: 0.18 });
+      this.ping(f * 1.5, 0.28, 0.045, { delay: 0.07, echo: 0.1 });
+    }
+    scanStop() {
+      this.ping(700, 0.4, 0.06, { echo: 0.1, bend: 0.6 });
+    }
+    scanDone() {
+      [784, 988, 1175, 1568].forEach((f, i) => this.ping(f, 1.1 - i * 0.12, 0.07, { delay: i * 0.085, echo: 0.28 }));
+    }
+    // the galaxy-wide sweep: a long rise out of the hull, a ping per world it finds, a close
+    sweepStart() {
+      this.noiseHit(1.6, 0.12, 300, null, 'bandpass', 5200, 0, 3.2);
+      this.tone(55, 1.8, 0.16, 110);
+      this.tone(110, 1.4, 0.06, 330, null, 'triangle', 0.1);
+      this.ping(440, 1.6, 0.06, { delay: 0.25, echo: 0.42, bend: 2 });
+    }
+    sweepPing(kind = 'settled', far = 0) {
+      const v = 0.075 * (1 - far * 0.45);
+      if (kind === 'anomaly') {
+        // two pitches that do not agree, sliding down
+        this.ping(233, 1.3, v * 1.3, { echo: 0.45, bend: 0.82 });
+        this.ping(247, 1.2, v, { delay: 0.02, echo: 0.3, bend: 0.8 });
+      } else if (kind === 'bio') this.ping(587, 1.0, v * 1.1, { echo: 0.36, wob: 7 });
+      else this.ping(1175 + Math.random() * 60, 0.75, v, { echo: 0.34 });
+    }
+    sweepDone() {
+      [523, 659, 784, 1047].forEach((f, i) => this.ping(f, 1.4, 0.06, { delay: i * 0.11, echo: 0.35 }));
     }
     // A short-lived stereo send for one positioned event.
     spot(pan = 0, gain = 1) {
@@ -3610,13 +3789,16 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     return h >>> 0;
   }
   const ROMAN_A = 'A I U E O Na Ri Mu Se To Ka Ha Sha Ran Do Bi Me Ku Je Ta'.split(' ');
-  const ROMAN_B = 're ran min sa do ke na ti ol sha mu re gan si po du ya rin he um'.split(' ');
+  const ROMAN_B = 're ran min sa do ke na ti ol sha mu re gan si po du ya rin ta he'.split(' ');
   const ROMAN_C = ['', '', '', 'a', 'um', 'en', 'ir', 'as', 'un', 'e', 'il', 'o', 'us', 'an', 'im'];
+  const ROMAN_OF = {};
   function trueNameFor(id) {
     const h = hash32(id + '/name');
     const a = h % 20, b = (h >>> 5) % 20, c = (h >>> 11) % 15;
-    const name = SYL_A[a] + SYL_B[b] + SYL_C[c];
-    GameLocale.name(name, ROMAN_A[a] + ROMAN_B[b] + ROMAN_C[c]);
+    const name = SYL_A[a] + SYL_B[b] + SYL_C[c],
+      roman = ROMAN_A[a] + ROMAN_B[b] + ROMAN_C[c];
+    GameLocale.name(name, roman);
+    ROMAN_OF[id] = roman;
     return name;
   }
   function catalogue() {
@@ -3672,6 +3854,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           rulerId: index === 0 ? 'eden-ruler' : id + '-ruler',
           maxHits: 5,
           trueName: index === 0 ? '아우렐라' : trueNameFor(id),
+          roman: ROMAN_OF[id] || 'Aurella',
           atmo: SCAN_ATMO[type.id],
           ground: SCAN_GROUND[type.id],
         };
@@ -3747,6 +3930,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.freeing = false;
       this.freed = 0;
       this.stowaways = 0;
+      this.sweep = 0; // the newest generation of worlds a galaxy-wide sweep has looked at
       const tokens = this.save.data.planetStates[LEDGER]?.destroyed || [];
       for (const t of tokens) {
         if (typeof t !== 'string') continue;
@@ -3812,6 +3996,10 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         }
         if (t.startsWith('lost-')) {
           this.lost = Math.max(0, Number(t.slice(5)) || 0);
+          continue;
+        }
+        if (t.startsWith('sweep-')) {
+          this.sweep = Math.max(0, Number(t.slice(6)) || 0);
           continue;
         }
         const m = /^([a-z0-9_-]+)-h([0-5])(-v)?(?:-s([1-5]))?(-r2?)?(-t)?$/.exec(t);
@@ -3949,6 +4137,42 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     bugCount(id) {
       for (const t of this.save.data.planetStates?.[id]?.destroyed || []) if (typeof t === 'string' && t.startsWith('x.n.')) return parseInt(t.slice(4), 36) || 0;
       return null;
+    }
+    /* What a sweep of the whole galaxy picks up on a world before anyone goes to look:
+     * settled (cities), bio (one living thing, or a world crawling with them), anomaly (unreadable), none. */
+    trace(id) {
+      const def = this.get(id);
+      if (!def) return 'none';
+      if (def.hell) return 'anomaly';
+      if (def.living || def.thaw) return 'bio';
+      return this.inhabited(id) ? 'settled' : 'none';
+    }
+    // The newest generation of worlds this build carries. A sweep made before it has not seen the newer ones.
+    get sweepGen() {
+      return K.SweepGeneration || 1;
+    }
+    get sweepStale() {
+      return this.sweep < this.sweepGen;
+    }
+    // What is known of a world's trace: from a sweep, from a precision scan that got as far as its cities, or from
+    // having been down there. null: not known yet.
+    traceKnown(id) {
+      if (this.sweep && this.sweep >= (K.SurfaceMeta?.[id]?.since || 1)) return this.trace(id);
+      if (this.scan(id) >= 4 || this.save.data.visited.includes(id)) return this.trace(id);
+      return null;
+    }
+    // Worlds a sweep has marked and nobody has been to or scanned yet.
+    leads() {
+      return this.planets.filter(p => {
+        const t = this.traceKnown(p.id);
+        return t && t !== 'none' && !this.destroyed(p.id) && !this.knownResidentWorld(p.id) &&
+          !(t !== 'settled' && this.save.data.visited.includes(p.id));
+      });
+    }
+    finishSweep() {
+      this.sweep = this.sweepGen;
+      this.flush();
+      this.save.write('checkpoint');
     }
     // Only worlds with a surface file of their own have people. The rest were always empty.
     inhabited(id) {
@@ -4100,7 +4324,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         ];
       }
       const cities = this.cities(id),
-        people = this.harmed(id) ? null : this.population(id);
+        people = this.harmed(id) ? null : this.population(id),
+        self = def.trueName + ((def.trueName.charCodeAt(def.trueName.length - 1) - 0xac00) % 28 ? '이라' : '라');
       return [
         `반경 ${n(def.radius)} km · ${def.typeName}`,
         gone ? '대기 소실 · 잔해 온도 하강 중' : '대기 — ' + def.atmo,
@@ -4114,8 +4339,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           : '정주 흔적 없음',
         cities
           ? gone
-            ? `그들은 스스로를 ${def.trueName}(이)라 불렀다`
-            : `그들은 스스로를 ${def.trueName}(이)라 부른다`
+            ? `그들은 스스로를 ${self} 불렀다`
+            : `그들은 스스로를 ${self} 부른다`
           : `항법 기록상의 이름 — ${def.trueName}`,
       ];
     }
@@ -4144,7 +4369,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         'lost-' + this.lost,
         'freed-' + this.freed,
       ]
-        .concat(this.stowaways > 0 ? ['stow-' + this.stowaways] : []).concat(this.freeing ? ['freeing'] : []);
+        .concat(this.stowaways > 0 ? ['stow-' + this.stowaways] : [])
+        .concat(this.freeing ? ['freeing'] : [])
+        .concat(this.sweep > 0 ? ['sweep-' + this.sweep] : []);
       [...this.states]
         .sort(([a], [b]) => a.localeCompare(b))
         .forEach(([id, s]) => {
@@ -4166,8 +4393,10 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       const sc = this.scan(id) < 5 ? ` · 스캔 ${this.scan(id)}/5` : ' · 이름 확인됨';
       if (this.destroyed(id))
         return (this.hasTrophy(id) ? '행성 소멸 · 왕관 보관 중' : '행성 소멸 · 왕 회수 불가') + sc;
-      const status = this.knownResidentWorld(id) ? '주민 행성' : this.surfaceReady(id) ? '상륙 가능' : '고체 지표 없음';
-      return status + sc;
+      const known = this.knownResidentWorld(id),
+        status = known ? '주민 행성' : this.surfaceReady(id) ? '상륙 가능' : '고체 지표 없음',
+        trace = known ? null : this.traceKnown(id);
+      return status + sc + (trace ? ' · ' + Universe.TRACE[trace] : '');
     }
     countDestroyed() {
       let n = 0;
@@ -4176,6 +4405,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     }
   }
   Universe.LEDGER = LEDGER;
+  Universe.TRACE = { settled: '정주 흔적', bio: '생체 반응', anomaly: '이상 반응', none: '흔적 없음' };
+  Universe.TRACE_COLOR = { settled: '#8df0d2', bio: '#f0a3c4', anomaly: '#ff8a5c' };
   K.Universe = Universe;
 })((window.KO ||= {}));
 
@@ -4385,6 +4616,182 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.record = record;
     }
   }
+  /* What a save looks like on its way to the server. The server keeps a record only if every token in it is made of small
+   * letters, digits and hyphens. The records of residents and passengers have dots in them, so such tokens are spelt in that
+   * alphabet, in numbered pieces of the length that is known to pass, and read back when the save returns. The heads brought
+   * home go the same way, but for the first four: the server has never been seen to keep any other.
+   * form 0: everything, bodies as far as they fit; 1: without the bodies; 2: only what never had a dot in it; 3: and of the heads only those four. */
+  const PIECE = 12,
+    MOST = 140, // tokens to one world: as many as the server has been seen to keep
+    ROOM = 30000, // characters to a save: the sheet keeps it in one cell of 50,000
+    PLAIN = /^(?!q-)[a-z0-9-]{1,16}$/,
+    FIRST = /^(eden|p0006|p0011|p0012)-ruler$/,
+    LAST_FORM = 3,
+    BODY = { 'z.c.': 7, 'z.s.': 7, 'z.f.': 9, 'z.g.': 9, 'z.h.': 9, 'z.j.': 9 },
+    B32 = '0123456789abcdefghijklmnopqrstuv';
+  const spell = text => text.replace(/[^a-wyz0-9]/g, c => ({ '.': '-', ' ': 'x0', x: 'x1', '-': 'x2', _: 'x3' })[c] || 'x9' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+  const read = text => text.replace(/x9([0-9a-f]{4})|x([0-3])|-/g, (_, hex, k) => (hex ? String.fromCharCode(parseInt(hex, 16)) : k ? ' x-_'[k] : '.'));
+  // a town's fallen buildings, a0…a91 and v0-0…v6-14, as one row of bits each
+  const bitsOf = numbers => {
+    let out = '';
+    for (const n of numbers) {
+      while (out.length <= n / 5) out += '0';
+      const k = Math.floor(n / 5);
+      out = out.slice(0, k) + B32[B32.indexOf(out[k]) | (1 << n % 5)] + out.slice(k + 1);
+    }
+    return out;
+  };
+  const numbersOf = bits => [...bits].flatMap((c, k) => [0, 1, 2, 3, 4].filter(b => (B32.indexOf(c) >> b) & 1).map(b => k * 5 + b));
+  function pieces(tokens) {
+    const text = spell(tokens.join(' ')),
+      out = [];
+    for (let i = 0; i < text.length; i += PIECE) out.push('q-' + (i / PIECE).toString(36).padStart(2, '0') + text.slice(i, i + PIECE));
+    return out;
+  }
+  function bodies(tokens) {
+    const all = [];
+    for (const t of tokens) {
+      const kind = t.slice(0, 4),
+        size = BODY[kind];
+      for (let i = 4; i + size <= t.length; i += size) all.push([kind, t.slice(i, i + size)]);
+    }
+    return all;
+  }
+  // n of them, evenly out of all, in the records they came from
+  function bodyTokens(all, n) {
+    const rows = {},
+      out = [];
+    for (let i = 0; i < n; i++) {
+      const [kind, code] = all[Math.floor((i * all.length) / n)];
+      rows[kind] = (rows[kind] || '') + code;
+      if (rows[kind].length >= 54) {
+        out.push(kind + rows[kind]);
+        rows[kind] = '';
+      }
+    }
+    for (const kind in rows) if (rows[kind]) out.push(kind + rows[kind]);
+    return out;
+  }
+  // Rows of equal cells. A head: its world and the minute it was taken. A world in the ledger: its number and all that is known of it.
+  const worldNumber = id => (id === 'eden' ? 0 : +/^p(\d{4})$/.exec(id)?.[1] || -1),
+    worldOf = n => (n ? 'p' + String(n).padStart(4, '0') : 'eden'),
+    b36 = (n, size) => n.toString(36).padStart(size, '0'),
+    cells = (row, size) => Array.from({ length: Math.floor(row.length / size) }, (_, i) => row.slice(i * size, i * size + size)),
+    EPOCH = Date.UTC(2026, 0, 1);
+  function headTokens(heads) {
+    let row = '';
+    const out = [];
+    for (const t of heads) {
+      const n = worldNumber(t.planet),
+        minute = Math.floor((Date.parse(t.time) - EPOCH) / 60000);
+      if (n >= 0 && t.id === t.planet + '-ruler' && t.name === K.SurfaceMeta[t.planet]?.rulerName && minute >= 0 && minute < 36 ** 5) row += b36(n, 2) + b36(minute, 5);
+      else out.push(['h', t.id, t.planet, Date.parse(t.time).toString(36), t.name.replace(/ /g, '~')].join('.'));
+    }
+    return row ? ['hh.' + row, ...out] : out;
+  }
+  function headsOf(token) {
+    if (token.startsWith('hh.')) return cells(token.slice(3), 7).map(c => {
+      const planet = worldOf(parseInt(c.slice(0, 2), 36));
+      return { id: planet + '-ruler', planet, name: K.SurfaceMeta[planet]?.rulerName || planet, time: new Date(EPOCH + parseInt(c.slice(2), 36) * 60000).toISOString() };
+    });
+    const [, id, planet, time, ...name] = token.split('.');
+    return [{ id, planet, name: name.join('.').replace(/~/g, ' ') || id, time: new Date(parseInt(time, 36) || 0).toISOString() }];
+  }
+  const KNOWN = /^(eden|p\d{4})-h([0-5])(-v)?(?:-s([1-5]))?(-r2?)?(-t)?$/;
+  const knownRow = ms => 's.' + ms.map(m => b36(worldNumber(m[1]), 2) + b36((((+m[2] * 2 + !!m[3]) * 6 + +(m[4] || 0)) * 3 + (m[5] === '-r2' ? 2 : m[5] ? 1 : 0)) * 2 + !!m[6], 2)).join('');
+  const knownOf = token => cells(token.slice(2), 4).map(c => {
+    let v = parseInt(c.slice(2), 36);
+    const take = k => { const r = v % k; v = Math.floor(v / k); return r; },
+      told = take(2), relic = take(3), scan = take(6), seen = take(2);
+    return worldOf(parseInt(c.slice(0, 2), 36)) + '-h' + v + (seen ? '-v' : '') + (scan ? '-s' + scan : '') + (relic === 2 ? '-r2' : relic ? '-r' : '') + (told ? '-t' : '');
+  });
+  function toWire(save, form = 0) {
+    const out = copy(save),
+      states = out.planetStates,
+      ledger = K.Universe.LEDGER,
+      heads = out.trophies.filter(t => !FIRST.test(t.id));
+    if (form !== 2) out.trophies = out.trophies.filter(t => FIRST.test(t.id));
+    if (form < 2 && heads.length) {
+      states[ledger] ||= { destroyed: [], visited: false };
+      states[ledger].destroyed.push(...headTokens(heads));
+    }
+    const seen = out.visited || [],
+      rank = id => (id === ledger ? 1e6 : seen.indexOf(id)),
+      waiting = [];
+    for (const id of Object.keys(states)) {
+      const list = states[id]?.destroyed;
+      if (!Array.isArray(list)) continue;
+      let plain = list.filter(t => typeof t === 'string' && PLAIN.test(t)),
+        rest = list.filter(t => typeof t === 'string' && !PLAIN.test(t) && !t.startsWith('q-'));
+      if (form >= 2) {
+        states[id].destroyed = rest.some(t => t.startsWith('hold-')) ? ['hold-', ...plain] : plain;
+        continue;
+      }
+      const known = id === ledger ? plain.map(t => KNOWN.exec(t)).filter(Boolean) : [];
+      if (known.length >= 12) {
+        plain = plain.filter(t => !KNOWN.test(t));
+        rest.unshift(knownRow(known));
+      }
+      // a passenger's own record names the world they are from
+      const aboard = rest.filter(t => t.startsWith('pass.')).length;
+      rest = rest.map(t => {
+        const part = t.split('.');
+        if (t.startsWith('hold-') && part.length === aboard) return 'hold-' + Array(aboard).fill('_').join('.');
+        if (part[0] === 'pass' && part[3] === K.SurfaceMeta[part[2]]?.species) part[3] = '';
+        return part.join('.');
+      });
+      const lying = rest.filter(t => BODY[t.slice(0, 4)]);
+      rest = rest.filter(t => !BODY[t.slice(0, 4)] && (form === 0 || !/^(cut|turn)\./.test(t)));
+      for (const [mark, shape, number, name] of [
+        ['b.a.', /^a(0|[1-9]\d?)$/, m => +m[1], n => 'a' + n],
+        ['b.v.', /^v([0-9])-(0|1?[0-9])$/, m => m[1] * 20 + +m[2], null],
+      ]) {
+        const some = plain.map(t => shape.exec(t)).filter(Boolean);
+        if (some.length < 12) continue;
+        plain = plain.filter(t => !shape.test(t));
+        rest.unshift(mark + bitsOf(some.map(number).sort((a, b) => a - b)));
+      }
+      const end = pieces(rest);
+      states[id].destroyed = [...plain, ...end];
+      if (form === 0 && lying.length) waiting.push({ id, plain, rest, end, all: bodies(lying) });
+    }
+    // What counts is in. The bodies take the room that is left, those on the worlds seen last first.
+    let room = ROOM - JSON.stringify(out).length;
+    for (const { id, plain, rest, end, all } of waiting.sort((a, b) => rank(b.id) - rank(a.id))) {
+      const free = Math.min(MOST - plain.length, end.length + Math.floor(room / 19));
+      let n = all.length;
+      while (n > 0) {
+        const full = pieces([...rest, ...bodyTokens(all, n)]);
+        if (full.length <= free) {
+          states[id].destroyed = [...plain, ...full];
+          room -= (full.length - end.length) * 19;
+          break;
+        }
+        n = Math.floor(Math.min(n * 0.95, (n * (free - end.length)) / (full.length - end.length || 1)));
+      }
+    }
+    return out;
+  }
+  function fromWire(save) {
+    for (const state of Object.values(save?.planetStates || {})) {
+      const list = state?.destroyed;
+      if (!Array.isArray(list)) continue;
+      const sent = list.filter(t => typeof t === 'string' && /^q-[0-9a-z]{2}/.test(t));
+      if (!sent.length) continue;
+      const text = read(sent.sort((a, b) => (a.slice(2, 4) < b.slice(2, 4) ? -1 : 1)).map(t => t.slice(4)).join(''));
+      state.destroyed = list.filter(t => !sent.includes(t)).concat(text.split(' ').flatMap(t =>
+        t.startsWith('b.a.') ? numbersOf(t.slice(4)).map(n => 'a' + n)
+          : t.startsWith('b.v.') ? numbersOf(t.slice(4)).map(n => 'v' + Math.floor(n / 20) + '-' + (n % 20))
+            : t.startsWith('s.') ? knownOf(t)
+              : t.startsWith('pass.') ? [t.replace(/^(pass\.\d+\.(\w+)\.)\./, (_, head, from) => head + (K.SurfaceMeta[from]?.species || 'subject') + '.')]
+                : t ? [t] : []));
+      const heads = state.destroyed.filter(t => /^hh?\./.test(t)).flatMap(headsOf);
+      if (!heads.length) continue;
+      state.destroyed = state.destroyed.filter(t => !/^hh?\./.test(t));
+      save.trophies = (save.trophies || []).concat(heads.filter(h => !save.trophies?.some(t => t.id === h.id))).sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+    }
+    return save;
+  }
   class CloudSave {
     constructor(game) {
       this.game = game;
@@ -4439,6 +4846,37 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     }
     serialize(data = this.save.data) {
       return JSON.stringify(this.pack(data));
+    }
+    form() {
+      const w = this.meta?.wire;
+      return w && w.build === K.BUILD ? w.form : 0;
+    }
+    // Two saves are the same to the server if they would go up as the same text.
+    sent(data) {
+      return JSON.stringify(toWire(this.pack(data), this.form()));
+    }
+    // A save goes up in the fullest form that the server takes. One that is refused for what is in it goes again, plainer.
+    async send(action, payload, options) {
+      for (let form = this.form(); ; form++) {
+        const text = toWire(payload.save, form);
+        try {
+          const r = await this.request(action, { ...payload, save: text }, options);
+          this.taken = { form, build: K.BUILD };
+          if (this.meta && form !== this.form()) {
+            this.meta.wire = this.taken;
+            this.store();
+          }
+          return r;
+        } catch (e) {
+          if (!(e instanceof CloudError) || /^(NETWORK|HTTP|SETUP|BROWSER|AUTH|LOCK|CONFLICT|NAME|PASS|EXIST|TAKEN|DUP|BUSY|ACK|RATE)/.test(e.code)) throw e;
+          const tried = JSON.stringify(text);
+          while (form < LAST_FORM && JSON.stringify(toWire(payload.save, form + 1)) === tried) form++;
+          if (form >= LAST_FORM) throw e;
+          const was = payload.opId;
+          payload.opId = random();
+          if (this.meta?.pending?.opId === was) this.meta.pending.opId = payload.opId;
+        }
+      }
     }
     store() {
       if (!this.meta) return;
@@ -4557,6 +4995,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     validSave(r) {
       try {
         if (!Number.isSafeInteger(r.rev) || r.rev < 1) throw new Error('rev');
+        fromWire(r.save);
         this.save.validate(r.save);
       } catch {
         throw new CloudError('DATA', '서버 응답 형식이 다릅니다. 기존 기록을 유지합니다.');
@@ -4610,9 +5049,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       // Retrying a registration with the same object after a lost acknowledgment is idempotent.
       let r;
       try {
-        r = await this.request(register ? 'register' : 'login', extra);
+        r = register ? await this.send('register', extra) : await this.request('login', extra);
       } catch (e) {
-        if (register && e.code === 'NETWORK') r = await this.request('register', extra);
+        if (register && e.code === 'NETWORK') r = await this.send('register', extra);
         else throw e;
       }
       this.validSave(r);
@@ -4633,7 +5072,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         this.apply(local);
         this.reconcile(r);
       } else {
-        this.apply(r.save);
+        // a new record is what this device has just sent, and here it is still whole
+        if (register) this.meta.wire = this.taken;
+        this.apply(register ? extra.save : r.save);
         this.store();
         this.status('saved', '서버에서 항해 기록을 불러왔습니다.');
       }
@@ -4697,7 +5138,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         clearTimeout(this.timer);
         this.timer = setTimeout(() => this.flush().catch(() => {}), 1000);
       } else {
-        if (this.game.started && this.serialize() !== this.serialize(r.save)) {
+        // The server may hold less than this device: bodies that did not fit. The same revision with the same text is this record.
+        const same = Number(m.rev) === r.rev && this.sent() === this.sent(r.save);
+        if (this.game.started && !same) {
           this.conflict = r;
           this.ready = false;
           this.store();
@@ -4708,7 +5151,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         m.updatedAt = r.updatedAt;
         m.pending = null;
         // If play began while reconnecting, changed() will have marked the new local state dirty.
-        if (!this.game.started) this.apply(r.save);
+        if (!this.game.started && !same) this.apply(r.save);
         this.ready = true;
         this.store();
         this.status('saved', '서버 저장 완료');
@@ -4784,7 +5227,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         this.lastAttempt = Date.now();
         this.status('saving', '서버에 저장 중');
         try {
-          const r = await this.request('save', { ...this.credentials(), ...pending }, options);
+          const payload = { ...this.credentials(), ...pending };
+          const r = await this.send('save', payload, options);
+          pending.opId = payload.opId;
           if (!Number.isSafeInteger(r.rev) || r.opId !== pending.opId)
             throw new CloudError('ACK', '서버의 저장 확인 응답이 다릅니다. 기록을 유지합니다.');
           m.rev = r.rev;
@@ -4823,7 +5268,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.backup();
       if (useLocal) {
         const payload = { ...this.credentials(), opId: random(), baseRev: remote.rev, save: this.pack() };
-        const r = await this.request('save', payload);
+        const r = await this.send('save', payload);
         if (r.opId !== payload.opId) throw new CloudError('ACK', '서버 저장 확인 응답이 다릅니다.');
         this.meta.rev = r.rev;
         this.meta.updatedAt = r.updatedAt;
@@ -4854,9 +5299,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       if (this.conflict) throw new CloudError('CONFLICT', '다른 기기의 기록을 먼저 확인하세요.', this.conflict);
       if (this.flight) await this.flight;
       const fresh = this.pack(this.save.fresh()),
-        opId = random();
-      const r = await this.request('save', { ...this.credentials(), baseRev: this.meta.rev, opId, save: fresh });
-      if (r.opId !== opId) throw new CloudError('ACK', '초기화를 확인하지 못했습니다.');
+        payload = { ...this.credentials(), baseRev: this.meta.rev, opId: random(), save: fresh };
+      const r = await this.send('save', payload);
+      if (r.opId !== payload.opId) throw new CloudError('ACK', '초기화를 확인하지 못했습니다.');
       this.backup();
       this.meta.rev = r.rev;
       this.meta.updatedAt = r.updatedAt;
@@ -4890,6 +5335,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
   CloudSave.ENDPOINT = ENDPOINT;
   CloudSave.CloudError = CloudError;
   CloudSave.idKey = idKey;
+  CloudSave.wire = { to: toWire, from: fromWire };
   K.CloudSave = CloudSave;
 })((window.KO ||= {}));
 
@@ -5039,7 +5485,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       const hint = {
         interior: '<kbd>W A S D</kbd> 이동　마우스 시선　<kbd>E</kbd> 표시된 행동　<kbd>Shift</kbd> 빠르게 걷기',
         space:
-          '<kbd>W A S D</kbd> 비행　<kbd>Shift</kbd> 가속　<kbd>J</kbd> 도약　<kbd>X</kbd> 정지　<kbd>M</kbd> 성도　<kbd>Q</kbd> 대상　좌클릭 유지 · 미사일',
+          '<kbd>W A S D</kbd> 비행　<kbd>Shift</kbd> 가속　<kbd>J</kbd> 도약　<kbd>X</kbd> 정지　<kbd>M</kbd> 성도　<kbd>Q</kbd> 대상　<kbd>F</kbd> 정밀 스캔　<kbd>G</kbd> 광역 스캔　좌클릭 유지 · 미사일',
         planet:
           '<kbd>W A S D</kbd> 수평 비행　<kbd>Space</kbd><kbd>C</kbd> 고도　좌클릭 광선·던지기　우클릭(<kbd>Q</kbd>) 견인·놓기　<kbd>F</kbd> 충격파　<kbd>Shift</kbd> 돌진',
       }[mode];
@@ -5197,13 +5643,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         $('spaceTarget').style.opacity = outside ? 0.38 : 0.85;
         GameLocale.setText($('targetName'), def.name + ' / ' + def.id.toUpperCase());
         GameLocale.setText($('distanceLabel'), K.formatDistance(s.distance()) + (g.universe.destroyed(def.id) ? ' · 잔해까지' : ' · 지표까지'));
-        GameLocale.setText($('targetState'), g.universe.destroyed(def.id)
-          ? '행성 소멸'
-          : g.universe.hits(def.id)
-            ? '지각 붕괴 ' + g.universe.hits(def.id) + '/5'
-            : g.universe.surfaceReady(def.id)
-              ? '상륙 가능'
-              : '궤도 탐사 / 포격');
+        GameLocale.setText($('targetState'), !g.universe.destroyed(def.id) && g.universe.hits(def.id)
+          ? '지각 붕괴 ' + g.universe.hits(def.id) + '/5 · 스캔 ' + g.universe.scan(def.id) + '/5'
+          : g.universe.label(def.id));
         $('spaceAction').classList.toggle('hidden', false);
         const destination = def.name + (g.universe.navMode === 'sky' ? ' 상공으로' : ' 궤도로');
         GameLocale.setText($('spaceAction'), g.input.mobile
@@ -5364,11 +5806,12 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           <div>가속 · 상승 · 하강</div><div>누르는 동안 작동합니다. 같은 손가락을 끌면 이동 방향도 바뀝니다.</div>
           <div>오른쪽 화면</div><div>끌어 시선을 돌립니다.</div>
           <div>광선 · 미사일</div><div>누른 채 끌어 조준합니다. 광선은 누르는 동안 나가고, 미사일은 사거리 안의 행성을 조준한 채 장전을 마치면 발사됩니다. 최종 탄두는 손을 뗐다가 다시 눌러 발사합니다.</div>
+          <div>스캔</div><div>조준한 행성을 다섯 줄까지 읽습니다. 가까이 있으면 손을 떼도 계속되고, 멀어지거나 도약하면 멈췄다가 다음에 이어집니다. 은하 전체를 훑는 광역 스캔은 성도에서 시작합니다.</div>
           <div>견인 · 대상 선택</div><div>탭하면 현재 조준점에 적용합니다. 누른 채 조준하고 손을 떼도 됩니다.</div>
           <div>견인 중</div><div>움직일 수 있는 물체는 거리 버튼을 위로 끌어 밀고 아래로 끌어 당깁니다. 던지기를 끌어 조준한 뒤 떼면 날아갑니다. 놓기를 누르면 내려놓습니다. 주민을 붙잡은 채 모선 회수를 누르면 모선이 끌어올립니다.</div>
           <div>충격파</div><div>손을 떼면 주변에 충격파가 퍼집니다. 재충전에는 3초가 걸립니다.</div>
           <div>자동항해 · 정지</div><div>자동항해 중 직접 방향을 바꾸면 수동 비행으로 돌아옵니다. 정지는 관성과 도약까지 멈춥니다.</div>
-        </div>` : `<div class="controlsTable"><div>W A S D</div><div>걷기 / 비행 · 마우스로 시선<br>파괴정은 바라보는 곳과 상관없이 수평으로 움직입니다.</div><div>화면 클릭</div><div>마우스 고정. 안 되면 우클릭 드래그.<br>방향키 좌우로도 회전할 수 있습니다.</div><div>E</div><div>조종석 · 전시 기록 · 파괴정 탑승</div><div>Space / C</div><div>상승 / 하강 · Shift와 함께 누르면 급강하<br>땅에 세게 내리꽂으면 충격파가 터집니다.</div><div>Shift 유지</div><div>누르는 동안 빠르게 걷기 / 가속·충돌</div><div>M / T / J / X</div><div>성도 / 자동항해 / 도약 / 추진 정지</div><div>좌클릭 길게</div><div>모선: 미사일 장전·발사 / 파괴정: 절단 광선<br>견인으로 붙잡고 있을 때 좌클릭은 세게 던지기입니다.</div><div>우클릭 · Q</div><div>모선: 바라보는 행성 선택(Q) / 파괴정: 견인<br>조준점 둘레 원뿔 안에 든 대상이 붙잡힙니다. 다시 누르면 천천히 내려놓습니다. 붙잡은 동안 마우스 휠로 거리 조절.</div><div>G</div><div>견인한 주민을 모선에서 회수합니다.</div><div>F</div><div>근접 충격파 · 재충전 3초</div><div>R</div><div>행성에서 언제든 모선으로 귀환</div><div>Esc / P</div><div>메뉴 / 일시정지</div></div>`;
+        </div>` : `<div class="controlsTable"><div>W A S D</div><div>걷기 / 비행 · 마우스로 시선<br>파괴정은 바라보는 곳과 상관없이 수평으로 움직입니다.</div><div>화면 클릭</div><div>마우스 고정. 안 되면 우클릭 드래그.<br>방향키 좌우로도 회전할 수 있습니다.</div><div>E</div><div>조종석 · 전시 기록 · 파괴정 탑승</div><div>Space / C</div><div>상승 / 하강 · Shift와 함께 누르면 급강하<br>땅에 세게 내리꽂으면 충격파가 터집니다.</div><div>Shift 유지</div><div>누르는 동안 빠르게 걷기 / 가속·충돌</div><div>M / T / J / X</div><div>성도 / 자동항해 / 도약 / 추진 정지</div><div>F (우주)</div><div>조준한 행성을 다섯 줄까지 정밀 스캔합니다. 가까이 있으면 계속되고, 멀어지거나 도약하면 멈췄다가 다음에 이어집니다.</div><div>G (우주)</div><div>광역 스캔 · 은하 전체에서 정주 흔적을 찾습니다.</div><div>좌클릭 길게</div><div>모선: 미사일 장전·발사 / 파괴정: 절단 광선<br>견인으로 붙잡고 있을 때 좌클릭은 세게 던지기입니다.</div><div>우클릭 · Q</div><div>모선: 바라보는 행성 선택(Q) / 파괴정: 견인<br>조준점 둘레 원뿔 안에 든 대상이 붙잡힙니다. 다시 누르면 천천히 내려놓습니다. 붙잡은 동안 마우스 휠로 거리 조절.</div><div>G (행성)</div><div>견인한 주민을 모선에서 회수합니다.</div><div>F (행성)</div><div>근접 충격파 · 재충전 3초</div><div>R</div><div>행성에서 언제든 모선으로 귀환</div><div>Esc / P</div><div>메뉴 / 일시정지</div></div>`;
       this.open(
         `<div class="eyebrow">FLIGHT MANUAL / 01</div><h2>가고 싶은 곳으로.</h2>${controls}
         <p class="text" data-locale-sentence="flightStart">처음에는 조종석에 앉아 <b>${touch ? '자동항해' : 'T'}</b>로 에덴에 접근하세요. 행성이 하늘과 구름으로 가득 보일 때까지 접근합니다. 창공에서 <b>${touch ? '파괴정 출격' : 'T'}</b>을 누르거나, 조종석에서 일어나 격납고에서 탑승하세요.</p><p class="text" data-locale-sentence="flightGround">행성에서는 눈앞의 건물을 부수거나 밀어버리세요. 왕좌를 무력화한 뒤 왕의 머리를 바라보고 <b>${touch ? '견인' : '우클릭(Q)'}</b>으로 붙잡아 <b>${touch ? '왼쪽 화면을 아래로 끌어' : 'S를 눌러'}</b> 뒤로 물러나면 회수할 수 있습니다. 왕을 잡지 않고 떠나도 됩니다.</p><p class="text" data-locale-sentence="flightChart">모선의 <b>${touch ? '성도' : 'M · 성도'}</b>에서 64개 항성계의 512개 행성을 찾아갈 수 있습니다. <b>포격 궤도로 항해</b>한 뒤 행성을 바라보고 미사일 버튼을 길게 누르세요. <b>마지막 탄두는 다시 눌러 발사합니다. 5회 명중하면 행성이 소멸</b>하며, 아직 얻지 않은 왕의 머리는 회수할 수 없습니다. 이미 전시한 머리는 남습니다. 성도에서 ‘확인된 주민 행성’을 누르면 목적지를 고를 수 있습니다. ‘상륙 가능한 행성’을 펼치면 무인 행성도 볼 수 있습니다.</p>
@@ -5494,6 +5937,330 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     }
   }
   K.UI = UI;
+})((window.KO ||= {}));
+
+// FILE: src/ui/space-ui.js
+/* What floats over the flight view: a tag on every world of the system the ship is in, the name of the star system under
+ * the crosshair, and the card that a precision scan fills line by line. The route's own marker is #spaceTarget, as before. */
+(function (K) {
+  'use strict';
+  const { M } = K,
+    $ = id => document.getElementById(id);
+  const CSS = `
+#spaceTags{position:absolute;top:0;right:0;bottom:0;left:0;overflow:hidden;pointer-events:none}
+.spaceTag{position:absolute;top:0;left:0;text-align:center;white-space:nowrap;line-height:1.4;color:#d5e4df;text-shadow:0 1px 3px #000d,0 0 9px #000a}
+.spaceTag b{display:block;font-size:12px;font-weight:500;letter-spacing:.2px}
+.spaceTag small{display:block;font-size:10px;color:#a4bab5}
+.spaceTag em{display:block;font-size:10px;font-style:normal;color:#ffd79a}
+.spaceTag b:before{content:none;display:inline-block;width:7px;height:7px;margin:0 6px 1px 0;border-radius:50%;background:var(--trace)}
+.spaceTag[data-trace=settled],#spaceTarget[data-trace=settled]{--trace:#8df0d2}
+.spaceTag[data-trace=bio],#spaceTarget[data-trace=bio]{--trace:#f0a3c4}
+.spaceTag[data-trace=anomaly],#spaceTarget[data-trace=anomaly]{--trace:#ff8a5c}
+.spaceTag[data-trace] b:before{content:''}
+.spaceTag.gone{color:#8d999b}
+.spaceTag.star b{font-weight:400;color:#c3d3d6;letter-spacing:.6px}
+#targetHint{display:block;color:#ffd79a}
+#targetHint:empty{display:none}
+#scanCard{position:absolute;top:0;left:0;width:256px;padding:10px 12px 12px;background:#07161ce6;border:1px solid #5b9384;color:#dcebe6;pointer-events:none}
+#scanCard header{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+#scanCard header b{font-size:13px;font-weight:500}
+#scanCard header span{font-size:10px;color:#8df0d2;white-space:nowrap}
+#scanCard.stop{border-color:#8a7a5e}#scanCard.stop header span{color:#e6c08c}
+#scanCard ol{list-style:none;margin:8px 0 0;padding:0}
+#scanCard li{position:relative;padding:4px 0;border-top:1px solid #bfe0d61c;font-size:11px;line-height:1.45;color:#cddfd9;min-height:24px}
+#scanCard li.wait{color:#5d7773}
+#scanCard li i{position:absolute;left:0;bottom:-1px;height:1px;background:#8df0d2}
+#touchScan{grid-area:1/1}
+#touchGrab{white-space:normal}
+html[lang=ko] #touchGrab{word-break:keep-all}
+html[lang=ko] #touchBoost span{white-space:normal;word-break:keep-all;text-align:center;line-height:1.15}
+#spaceTarget small{white-space:nowrap}
+#spaceTarget{width:max-content;min-width:120px}
+body.bright .areaLabel{margin:-8px 0 0;padding:8px 30px 9px 14px;background:linear-gradient(90deg,#06141ac9,#06141a96 62%,#06141a00)}
+body.bright .areaLabel .eyebrow,body.bright #signal span{color:#cddbd7}
+body.bright #context:not(:empty){width:max-content;max-width:min(76vw,420px);padding:3px 11px 4px;background:#06141aa3;border-radius:3px}
+body.bright #moveHint{padding:2px 7px;background:#06141a8f;border-radius:3px}
+body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,body:not([data-mode=space]) #scanCard{display:none}
+@media(max-width:760px),(max-height:520px){#scanCard{width:216px;padding:8px 10px}#scanCard li{padding:3px 0;font-size:10px;min-height:20px}.spaceTag b{font-size:11px}}
+.sweepBox{margin:0 0 16px;padding:12px 0 14px;border-block:1px solid var(--line)}
+.sweepBox h3{font-size:13px;font-weight:500;margin:0 0 4px;color:var(--ink)}
+.sweepBox p{font-size:12px;line-height:1.55;color:#a6b7b2;margin:0 0 10px}
+.sweepBox .tally span{display:inline-block;margin-right:16px}
+.sweepHead{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:10px}
+.sweepHead p{margin:0}
+.sweepHead button{flex-shrink:0;min-height:44px;padding:9px 15px;font-size:12px}
+.sweepBox .surfaceLinks{margin:0;max-height:11.5rem}
+.sweepBox .surfaceLinks button{min-height:44px;text-align:left}
+.sweepBox .surfaceLinks b{display:block;font-weight:500;color:#dbe8e4}
+.sweepBox .surfaceLinks small{display:block;margin-top:2px;font-size:9px;color:#8fa6a2;letter-spacing:.2px}
+.traceDot{display:inline-block;width:7px;height:7px;margin:0 6px 1px 0;border-radius:50%;background:#8df0d2}
+.traceDot.bio{background:#f0a3c4}.traceDot.anomaly{background:#ff8a5c}`;
+  class SpaceUI {
+    constructor(game) {
+      this.game = game;
+      const style = document.createElement('style');
+      style.textContent = CSS;
+      document.head.append(style);
+      $('spaceTarget').insertAdjacentHTML('beforeend', '<small id="targetHint"></small>');
+      $('spaceTarget').insertAdjacentHTML('beforebegin', '<div id="spaceTags"></div><section id="scanCard" class="hidden"><header><b></b><span></span></header><ol></ol></section>');
+      $('touchGrab').insertAdjacentHTML('afterend', '<button id="touchScan" class="touchButton">스캔</button>');
+      GameLocale.render($('touchScan'));
+      game.input.bindTap('touchScan', () => game.space.startScan());
+      this.root = $('spaceTags');
+      this.card = $('scanCard');
+      this.tags = [];
+      this.cardKey = '';
+    }
+    // One reused element per tag. Its size is measured only when its words change.
+    tag(i) {
+      let t = this.tags[i];
+      if (!t) {
+        const el = document.createElement('div');
+        el.innerHTML = '<b></b><small></small><em></em>';
+        this.root.append(el);
+        t = this.tags[i] = { el, name: el.children[0], line: el.children[1], hint: el.children[2], key: '', w: 0, h: 0, shown: true };
+      }
+      return t;
+    }
+    write(t, name, line, hint, cls, trace) {
+      const key = [name, line, hint, cls, trace, GameLocale.lang].join('\n');
+      if (t.key === key) return;
+      t.key = key;
+      t.el.className = 'spaceTag ' + cls;
+      if (trace) t.el.dataset.trace = trace;
+      else delete t.el.dataset.trace;
+      GameLocale.setText(t.name, name);
+      GameLocale.setText(t.line, line);
+      GameLocale.setText(t.hint, hint);
+      t.el.style.display = '';
+      t.shown = true;
+      t.w = t.el.offsetWidth;
+      t.h = t.el.offsetHeight;
+    }
+    show(t, on, x = 0, y = 0, alpha = 1) {
+      if (t.shown !== on) t.el.style.display = on ? '' : 'none';
+      t.shown = on;
+      if (!on) return;
+      t.el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+      t.el.style.opacity = alpha.toFixed(2);
+    }
+    // where a world's disc is on the screen, and how large
+    disc(def, W, H) {
+      const s = this.game.space,
+        p = M.project(s.renderPoint(def.position), this.game.engine.vp, W, H),
+        sin = Math.min(0.985, def.radius / Math.max(1, M.dist(s.position, def.position)));
+      p.r = ((sin / Math.sqrt(1 - sin * sin)) * H) / 2 / Math.tan((this.game.engine.camera.fov * Math.PI) / 360);
+      return p;
+    }
+    // the part of the screen that the buttons and the readouts leave free
+    safe(W, H) {
+      const touch = this.game.input.mobile,
+        tall = H > W;
+      return touch
+        ? { l: 10, r: W - 10, t: tall ? 188 : 62, b: tall ? H - 218 : H - 150 }
+        : { l: 24, r: W - 24, t: 118, b: H - 116 };
+    }
+    frame() {
+      const g = this.game,
+        s = g.space,
+        u = g.universe,
+        W = innerWidth,
+        H = innerHeight,
+        clouds = s.atmosphere() > 0.5,
+        safe = this.safe(W, H),
+        taken = [];
+      const free = b => !taken.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+      const aimed = s.weapons.lock,
+        goal = s.target,
+        cx = W / 2,
+        cy = H / 2,
+        reach = Math.min(W, H);
+      let n = 0;
+      // the crosshair and the line under it, and the route's own marker
+      taken.push([cx - 34, cy - 34, cx + 34, cy + 34]);
+      const line = $('context'),
+        words = [line.textContent, W, H].join('/');
+      if (this.lineKey !== words) {
+        this.lineKey = words;
+        const r = line.getBoundingClientRect();
+        this.lineBox = r.width && line.textContent ? [r.left - 6, r.top - 3, r.right + 6, r.bottom + 3] : null;
+      }
+      if (this.lineBox) taken.push(this.lineBox);
+      const scanning = this.drawCard(W, H, safe, taken),
+        card = scanning && taken[taken.length - 1];
+      const at = s.here || s.whereabouts(),
+        // the discs that are near enough to hide something behind them
+        discs = at.inside && !clouds ? at.sys.planets.map(def => ({ def, p: this.disc(def, W, H), d: M.dist(s.position, def.position) })).filter(x => x.p.front) : [],
+        hidden = (p, d, r) => discs.find(o => o.d < d && o.p.r > 24 && !u.destroyed(o.def.id) && Math.hypot(p.x - o.p.x, p.y - o.p.y) + r < o.p.r * 0.99);
+      const gp = this.disc(goal, W, H),
+        mark = $('spaceTarget');
+      if (!clouds && gp.front && gp.x > 80 && gp.x < W - 80) {
+        // the route's world is behind another one: its marker goes to that one's rim, or it would read as the name of the world in front
+        const front = hidden(gp, M.dist(s.position, goal.position), 0);
+        if (front) {
+          const o = front.p,
+            a = Math.atan2(gp.y - o.y, gp.x - o.x || 0.01),
+            x = o.x + Math.cos(a) * (o.r + 74),
+            y = o.y + Math.sin(a) * (o.r + 30);
+          gp.x = M.clamp(x, 80, W - 80);
+          gp.y = M.clamp(y, 100, H - 130);
+          mark.style.left = gp.x + 'px';
+          mark.style.top = gp.y + 'px';
+          mark.style.opacity = 0.6;
+        }
+        this.keepClear(mark, gp.x, gp.y, W, H, scanning !== goal.id && card, taken);
+      } else if (!clouds) this.keepClear(mark, gp.x, gp.y, W, H, card, taken);
+      const hintOf = def => (def === aimed && scanning !== def.id && s.canScan(def) ? (g.input.mobile ? '스캔할 수 있음' : 'F · 정밀 스캔') : '');
+      GameLocale.setText($('targetHint'), clouds ? '' : hintOf(goal));
+      const trace = id => {
+        const t = !u.destroyed(id) && u.traceKnown(id);
+        return t && t !== 'none' ? t : '';
+      };
+      if ($('spaceTarget').dataset.trace !== trace(goal.id)) $('spaceTarget').dataset.trace = trace(goal.id);
+      if (!clouds) {
+        if (at.inside) {
+          const worlds = discs
+            .filter(x => x.def !== goal && x.def.id !== scanning)
+            .sort((a, b) => (b.def === aimed) - (a.def === aimed) || a.d - b.d);
+          for (const { def, p, d } of worlds) {
+            const t = this.tag(n++);
+            if (p.x + p.r < 0 || p.x - p.r > W || p.y + p.r < 0 || p.y - p.r > H || hidden(p, d, p.r)) {
+              this.show(t, false);
+              continue;
+            }
+            const off = Math.hypot(p.x - cx, p.y - cy) - p.r,
+              near = def === aimed || off < reach * 0.16;
+            const place = brief => {
+              this.write(t, u.displayName(def.id), brief ? '' : u.label(def.id), brief ? '' : hintOf(def), u.destroyed(def.id) ? 'gone' : '', trace(def.id));
+              const x = M.clamp(p.x - t.w / 2, safe.l, safe.r - t.w);
+              for (const y of [p.y + p.r + 8, p.y - p.r - 8 - t.h, M.clamp(p.y + p.r + 8, safe.t, safe.b - t.h)]) {
+                if (y < safe.t || y + t.h > safe.b || Math.abs(x + t.w / 2 - p.x) > t.w / 2 + p.r + 30) continue;
+                const box = [x - 5, y - 2, x + t.w + 5, y + t.h + 2];
+                if (!free(box)) continue;
+                taken.push(box);
+                this.show(t, true, x, y, def === aimed ? 1 : near ? 0.92 : 0.7);
+                return true;
+              }
+              return false;
+            };
+            if (!((near && place(false)) || place(true))) this.show(t, false);
+          }
+        }
+        // star systems: the one nearest the crosshair, and every one that a sweep has just lit up
+        const stars = [];
+        for (const { sys, node } of s.starNodes) {
+          if (at.inside && sys === at.sys) continue;
+          const p = M.project(node.p, g.engine.vp, W, H);
+          if (!p.front || p.x < safe.l || p.x > safe.r || p.y < safe.t || p.y > safe.b) continue;
+          stars.push({ sys, p, off: Math.hypot(p.x - cx, p.y - cy), flash: s.starFlash[sys.index] });
+        }
+        stars.sort((a, b) => a.off - b.off);
+        stars.forEach((x, i) => {
+          const pointed = i === 0 && x.off < reach * 0.14 && !(aimed && at.inside && aimed.systemIndex === at.sys.index);
+          if (!pointed && x.flash < 0.05) return;
+          const t = this.tag(n++),
+            kind = s.starTrace[x.sys.index];
+          this.write(t, x.sys.name + ' 항성계', pointed ? this.systemLine(x.sys) : '', '', 'star', kind || '');
+          const px = x.p.x - t.w / 2,
+            y = x.p.y + 12,
+            box = [px - 4, y - 2, px + t.w + 4, y + t.h + 2];
+          const ok = free(box);
+          if (ok) taken.push(box);
+          this.show(t, ok, px, y, pointed ? 0.95 : Math.min(1, x.flash * 1.6));
+        });
+      }
+      while (n < this.tags.length) this.show(this.tags[n++], false);
+    }
+    // The route's marker is wholly on the screen, also where it only points off it, and gives way to the scan's card.
+    keepClear(mark, x, y, W, H, card, taken) {
+      const half = mark.offsetWidth / 2 || 60,
+        px = M.clamp(Number.isFinite(x) ? x : W / 2, Math.max(80, half + 8), W - Math.max(80, half + 8)),
+        py = M.clamp(Number.isFinite(y) ? y : H / 2, 100, H - 130),
+        tall = mark.offsetHeight / 2 || 40,
+        box = [px - half, py - tall, px + half, py + tall];
+      mark.style.left = px + 'px';
+      mark.style.top = py + 'px';
+      if (card && box[0] < card[2] && box[2] > card[0] && box[1] < card[3] && box[3] > card[1]) mark.style.opacity = 0;
+      else taken.push(box);
+    }
+    // what is known of a system from afar: its traces, and how far it is
+    systemLine(sys) {
+      const u = this.game.universe,
+        count = {};
+      for (const p of sys.planets) {
+        const t = !u.destroyed(p.id) && u.traceKnown(p.id);
+        if (t && t !== 'none') count[t] = (count[t] || 0) + 1;
+      }
+      const found = Object.keys(count).map(k => GameLocale.text(K.Universe.TRACE[k] + ' ' + count[k] + '곳'));
+      return [K.formatDistance(M.dist(this.game.space.position, sys.position)), ...(found.length ? found : u.sweep ? [K.Universe.TRACE.none] : [])].join(' · ');
+    }
+    // The card stands beside the world it reads, clear of the crosshair, and inside the free part of the screen.
+    drawCard(W, H, safe, taken) {
+      const s = this.game.space,
+        u = this.game.universe,
+        c = s.scanCard(),
+        el = this.card;
+      if (!c) {
+        if (this.cardKey) el.classList.add('hidden');
+        this.cardKey = '';
+        return null;
+      }
+      const key = [c.id, c.state, c.n, u.revision, GameLocale.lang].join('/');
+      if (key !== this.cardKey) {
+        const fresh = !this.cardKey;
+        this.cardKey = key;
+        const def = u.get(c.id),
+          lines = u.scanLines(c.id);
+        el.className = c.state;
+        GameLocale.setText(el.querySelector('b'), u.displayName(c.id));
+        GameLocale.setText(el.querySelector('span'), c.state === 'done' ? '정밀 스캔 완료' : c.state === 'stop' ? '스캔 중단 · ' + c.n + '/5' : '정밀 스캔 ' + c.n + '/5');
+        GameLocale.setHTML(el.querySelector('ol'), lines.map((line, i) => i < c.n
+          ? `<li>${K.escapeHTML(line)}</li>`
+          : i === c.n && c.state === 'run' ? '<li class="wait">읽는 중<i></i></li>' : '<li class="wait">—</li>').join(''));
+        this.bar = el.querySelector('i');
+        this.cardW = el.offsetWidth;
+        this.cardH = el.offsetHeight;
+        if (fresh) this.cardAt = null;
+        this.cardDef = def;
+      }
+      if (this.bar) this.bar.style.width = (c.k * 100).toFixed(1) + '%';
+      const w = this.cardW,
+        h = this.cardH,
+        p = this.disc(this.cardDef, W, H),
+        cx = W / 2,
+        cy = H / 2;
+      let x, y;
+      if (this.game.input.mobile) {
+        // a thumb's width from the readout it belongs to, clear of the buttons on both sides
+        x = safe.l + 2;
+        y = safe.t;
+      } else if (p.front) {
+        const r = Math.min(p.r, W);
+        x = p.x + r + 18;
+        if (x + w > safe.r) x = p.x - r - 18 - w;
+        y = p.y - h / 2;
+      } else {
+        x = safe.r - w;
+        y = cy - h / 2;
+      }
+      x = M.clamp(x, safe.l, Math.max(safe.l, safe.r - w));
+      y = M.clamp(y, safe.t, Math.max(safe.t, safe.b - h));
+      // never over the crosshair: to its right if there is room, or under it, or above it
+      if (x < cx + 40 && x + w > cx - 40 && y < cy + 40 && y + h > cy - 40) {
+        if (cx + 56 + w <= safe.r) x = cx + 56;
+        else if (cy + 84 + h <= safe.b) y = cy + 84;
+        else if (cy - 46 - h >= safe.t - 30) y = cy - 46 - h;
+        else x = safe.r - w;
+      }
+      const at = (this.cardAt ||= [x, y]);
+      at[0] += (x - at[0]) * 0.16;
+      at[1] += (y - at[1]) * 0.16;
+      el.style.transform = `translate(${Math.round(at[0])}px,${Math.round(at[1])}px)`;
+      taken.push([at[0] - 6, at[1] - 6, at[0] + w + 6, at[1] + h + 6]);
+      return c.id;
+    }
+  }
+  K.SpaceUI = SpaceUI;
 })((window.KO ||= {}));
 
 // FILE: src/ui/cloud-ui.js
@@ -5699,21 +6466,34 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     let sys = u.systems[u.get(selection).systemIndex];
     const residents = u.planets.filter(p => u.knownResidentWorld(p.id) && !u.destroyed(p.id) && u.survivors(p.id) > 0);
     const landable = u.planets.filter(p => u.surfaceReady(p.id) && !u.destroyed(p.id));
+    // what a sweep has marked and nobody has followed up yet, nearest first
+    const found = u.leads().map(def => ({ def, kind: u.trace(def.id), d: s.distance(def) })).sort((a, b) => a.d - b.d);
+    const tally = Object.keys(K.Universe.TRACE_COLOR).map(kind => [kind, found.filter(f => f.kind === kind).length]).filter(([, n]) => n);
+    const sweepText = s.sweepRun
+      ? '광역 스캔 중입니다. ' + Math.floor(s.sweepFraction() * 100) + '%'
+      : !u.sweep
+        ? '은하 전체를 훑어 정주 흔적이 있는 행성을 찾습니다. 약 18초.'
+        : u.sweepStale
+          ? '지난 스캔 뒤에 새 행성이 추가되었습니다. 다시 스캔하면 함께 잡힙니다.'
+          : found.length ? '아직 확인하지 않은 곳입니다. 가까운 순서로 모았습니다.' : '잡힌 흔적을 모두 확인했습니다.';
+    const sweepBox = `<section class="sweepBox"><div class="sweepHead"><div><h3>광역 스캔</h3><p>${sweepText}</p></div>${s.sweepRun ? '' : `<button class="${u.sweepStale ? 'primary' : 'secondary'}" id="atlasSweep">${u.sweep ? '다시 스캔' : '스캔 시작'}</button>`}</div>${
+      found.length ? `<p class="tally">${tally.map(([kind, n]) => `<span><i class="traceDot ${kind}"></i>${K.Universe.TRACE[kind]} ${n}곳</span>`).join('')}</p><div class="surfaceLinks">${found.map(({ def, kind, d }) =>
+        `<button data-surface="${def.id}"><b><i class="traceDot ${kind}"></i>${esc(u.displayName(def.id))}</b><small>${esc(def.typeName)} · ${K.formatDistance(d)}</small></button>`).join('')}</div>` : ''}</section>`;
     const links = planets => planets.map(p =>
-      `<button data-surface="${p.id}">${esc(K.SurfaceMeta?.[p.id]?.shortName || p.name)}</button>`
+      `<button data-surface="${p.id}">${esc(K.SurfaceMeta?.[p.id]?.shortName || u.displayName(p.id))}</button>`
     ).join('');
     this.open(
-      `<div class="eyebrow">STELLAR ATLAS / 64 SYSTEMS · 512 WORLDS</div><div class="atlasHead"><h2>어디로든.</h2><button class="secondary" id="closeAtlas">닫기</button></div><p class="atlasIntro">항성계를 누르고 행성을 고르세요. 세계를 부수면 아직 회수하지 않은 왕도 사라집니다.</p><canvas id="galaxyChart" aria-label="64개 항성계의 성도"></canvas><div class="atlasLegend"><span>● 항성계　◇ 현재 위치</span><span>${u.countDestroyed()}개 행성 소멸</span></div><section class="residentRoutes"><h3>확인된 주민 행성</h3>${residents.length
+      `<div class="eyebrow">STELLAR ATLAS / 64 SYSTEMS · 512 WORLDS</div><div class="atlasHead"><h2>어디로든.</h2><button class="secondary" id="closeAtlas">닫기</button></div>${sweepBox}<p class="atlasIntro">항성계를 누르고 행성을 고르세요. 세계를 부수면 아직 회수하지 않은 왕도 사라집니다.</p><canvas id="galaxyChart" aria-label="64개 항성계의 성도"></canvas><div class="atlasLegend"><span>● 항성계　◇ 현재 위치${u.sweep ? '　○ 확인하지 않은 흔적' : ''}</span><span>${u.countDestroyed()}개 행성 소멸</span></div><section class="residentRoutes"><h3>확인된 주민 행성</h3>${residents.length
         ? `<div class="surfaceLinks">${links(residents)}</div>`
         : '<p>주민 행성에 착륙하거나 정밀 스캔 4단계 또는 실험으로 거주지를 확인하세요.</p>'}</section>
-        <details class="landingRoutes"><summary>상륙 가능한 행성 ${landable.length}곳</summary><div class="surfaceLinks">${links(landable)}</div></details><div class="atlasFilter"><strong id="systemName"></strong><input id="atlasSearch" type="search" placeholder="행성 이름 / p0008" aria-label="행성 이름 또는 ID 검색"></div><div id="planetList" class="planetList"></div><div id="atlasDetail" class="atlasDetail"></div><div class="atlasActions"><button class="primary" id="atlasOrbit">포격 궤도로 항해 ↗</button><button class="secondary" id="atlasSky">창공까지 접근</button><button class="ghost" id="atlasDrift">아무 곳으로</button></div><div class="finePrint">${this.game.input.mobile ? '조종석의 자동항해 버튼으로 선택한 항로를 따라갑니다.' : 'J · 도약 항해　T · 선택한 항로로 자동항해　X · 정지'}</div>`,
+        <details class="landingRoutes"><summary>상륙 가능한 행성 ${landable.length}곳</summary><div class="surfaceLinks">${links(landable)}</div></details><div class="atlasFilter"><strong id="systemName"></strong><input id="atlasSearch" type="search" placeholder="행성 이름 / p0008" aria-label="행성 이름 또는 ID 검색"></div><div id="planetList" class="planetList"></div><div id="atlasDetail" class="atlasDetail"></div><div class="atlasActions"><button class="primary" id="atlasOrbit">포격 궤도로 항해 ↗</button><button class="secondary" id="atlasSky">창공까지 접근</button><button class="ghost" id="atlasDrift">아무 곳으로</button></div><div class="finePrint">${this.game.input.mobile ? '조종석의 자동항해 버튼으로 선택한 항로를 따라갑니다.' : 'J · 도약 항해　T · 선택한 항로로 자동항해　X · 정지　F · 정밀 스캔　G · 광역 스캔'}</div>`,
     );
     $('panel').classList.add('atlasPanel');
     const chart = $('galaxyChart'),
       width = Math.max(280, Math.min(650, $('panel').clientWidth - 45));
-    chart.width = width * 2;
-    chart.height = 300 * 2;
     chart.style.height = 'min(29vh, 240px)';
+    chart.width = width * 2;
+    chart.height = Math.round((chart.clientHeight / Math.max(1, chart.clientWidth)) * chart.width) || 600;
     const ctx = chart.getContext('2d'),
       extent = 6700000;
     const map = p => [chart.width * (0.5 + (p[0] / extent) * 0.45), chart.height * (0.5 + (p[2] / extent) * 0.45)];
@@ -5755,6 +6535,15 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         ctx.arc(x, y, selected ? 7 : 3.5, 0, Math.PI * 2);
         ctx.fillStyle = dead ? '#46505a' : selected ? '#f0c798' : star.starColor;
         ctx.fill();
+        const trace = s.starTrace[star.index];
+        if (trace) {
+          ctx.strokeStyle = K.Universe.TRACE_COLOR[trace];
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(x, y, selected ? 12 : 9, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.lineWidth = 1;
+        }
         if (selected) {
           ctx.strokeStyle = '#c5a578';
           ctx.beginPath();
@@ -5782,7 +6571,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           ? '전시한 머리는 남아 있습니다.'
           : '왕의 회수 기회가 사라졌습니다.'
         : u.surfaceReady(selection)
-          ? def.surfaceDescription || '구름층에서 파괴정으로 갈아탈 수 있습니다.'
+          ? def.surfaceDescription || (u.knownResidentWorld(selection) && K.SurfaceMeta?.[selection]?.about) || '구름층에서 파괴정으로 갈아탈 수 있습니다.'
           : '지금은 궤도 탐사와 모선 포격만 가능합니다.';
       GameLocale.setHTML($('atlasDetail'), `<div><strong>${esc(u.displayName(selection))}</strong><span>${esc(def.id)} · ${esc(def.typeName)} · ${K.formatDistance(s.distance(def))}</span></div><p class="${gone ? 'lostText' : ''}">${esc(subtitle)}</p>${u.knownResidentWorld(selection) && !gone ? '<p>주민 거주 확인</p>' : ''}${u.named(selection) ? `<p class="text">관측 명명 — ${esc(def.name)}</p>` : ''}${u.scan(selection) ? `<p class="text">${u.scanLines(selection).slice(0, u.scan(selection)).map(esc).join('<br>')}</p>` : ''}<div class="fractureDots" aria-label="${hits}회 명중">${[0, 1, 2, 3, 4].map(n => `<i class="${n < hits ? 'on' : ''}"></i>`).join('')}</div>`);
       $('panel')
@@ -5880,6 +6669,10 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
             $('atlasSky').scrollIntoView({ block: 'nearest' });
           }),
       );
+    if ($('atlasSweep')) $('atlasSweep').onclick = () => {
+      ui.close();
+      s.startSweep();
+    };
     $('atlasSearch').oninput = list;
     $('closeAtlas').onclick = () => {
       if (selection !== u.selectedId) s.select(selection);
@@ -6564,6 +7357,25 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
 (function (K) {
   'use strict';
   const { mesh, group, M } = K;
+  const SCAN_LINE = 3.4, // seconds a precision scan takes over one line
+    SWEEP_TIME = 18, // seconds a sweep of the galaxy takes
+    SYSTEM_REACH = 72000; // nearer to a star than this, the ship counts as in its system
+  // An open band: radius 1, one unit high. The scan's rings are this shape, scaled.
+  function bandGeometry() {
+    const p = [],
+      n = [],
+      idx = [],
+      N = 96;
+    for (let i = 0; i <= N; i++) {
+      const a = (i / N) * Math.PI * 2,
+        x = Math.sin(a),
+        z = Math.cos(a);
+      p.push(x, -0.5, z, x, 0.5, z);
+      n.push(x, 0, z, x, 0, z);
+      if (i < N) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+    }
+    return { p, n, idx };
+  }
   class Space {
     constructor(game) {
       this.game = game;
@@ -6589,8 +7401,16 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.asteroids = [];
       this.obstacleToast = -100;
       this.navObstacle = null;
-      this.scanHold = 0;
-      this.scanOn = null;
+      this.scanJob = null; // the precision scan under way: { id, t }. Only the player starts one.
+      this.scanPause = null; // where one was cut short: { id, at }
+      this.scanShow = null; // a finished one whose lines stay up for a while: { id, until }
+      this.sweepRun = null; // the sweep of the galaxy under way
+      this.starFlash = new Float32Array(this.universe.systems.length);
+      this.starTrace = [];
+      this.starTraceKey = '';
+      this.clockS = 0;
+      if (!game.engine.geometries.band) game.engine.addGeometry('band', bandGeometry());
+      this.makeScanRig();
       for (const sys of this.universe.systems) {
         const node = group(this.worldRoot),
           star = mesh(node, 'sphere', [0, 0, 0], [1, 1, 1], sys.starColor, { type: 1, em: 1.6 });
@@ -6646,6 +7466,18 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       }
       mesh(this.cockpit, 'box', [0, 1.48, -1.3], [4.7, 0.12, 0.25], C.hull);
       mesh(this.cockpit, 'box', [0, -0.97, -1.52], [0.55, 0.022, 0.13], C.amber, { em: 0.8 });
+    }
+    // The rings of a precision scan, and the pulses a sweep sends out from the hull. Both sit in world space.
+    makeScanRig() {
+      const rig = group(this.worldRoot);
+      rig.visible = false;
+      const band = (alpha, em) => mesh(rig, 'band', [0, 0, 0], [1, 1, 1], '#8df0d2', { type: 1, em, alpha });
+      this.scanRig = { root: rig, sweep: [0, 1, 2, 3, 4].map(i => band(0.8 - i * 0.15, i ? 0 : 0.3)), guides: [band(0.4, 0), band(0.4, 0)], pulse: band(0, 0.4) };
+      this.sweepRings = [0, 1, 2].map(() => {
+        const n = mesh(this.worldRoot, 'band', [0, 0, 0], [1, 1, 1], '#7fd8f2', { type: 1, em: 0.1, alpha: 0 });
+        n.visible = false;
+        return n;
+      });
     }
     findNearest(trackDiscovery = true) {
       let closest = null,
@@ -6802,22 +7634,98 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         }
         this.fadeBody(body);
       }
+      this.syncScan(dt, outside);
+      this.readTraces();
       for (const { sys, node, star, glow } of this.starNodes) {
         const scale = this.renderScale(sys.position),
-          r = sys.starRadius;
+          r = sys.starRadius,
+          flash = this.starFlash[sys.index],
+          trace = this.starTrace[sys.index];
         node.p = this.renderPoint(sys.position);
         node.s = [scale, scale, scale];
         node.visible = outside > 0.001;
         star.s = [r * 2, r * 2, r * 2];
         star.alpha = outside;
-        glow.s = [r * 3.5, r * 3.5, r * 3.5];
-        glow.alpha = outside * 0.13;
+        // a star with a trace nobody has followed yet wears its colour
+        const wide = r * (trace ? 5 : 3.5) * (1 + flash * flash * 7);
+        glow.s = [wide, wide, wide];
+        glow.alpha = outside * Math.min(0.95, (trace ? 0.42 : 0.13) + flash * 0.6);
+        glow.color = M.hex(trace ? K.Universe.TRACE_COLOR[trace] : sys.starColor);
       }
       // no living world in view: nothing left breathing in the shared shader values
       if (!living && this.game.mode !== 'planet') {
         engine.life.fill(0);
         engine.wounds.fill(0);
       }
+    }
+    // Which systems hold a trace that has not been followed up, kept until something changes.
+    readTraces() {
+      const u = this.universe,
+        w = this.sweepRun,
+        key = u.revision + (w ? '/' + w.next : '');
+      if (key === this.starTraceKey) return;
+      this.starTraceKey = key;
+      this.starTrace = [];
+      const rank = { settled: 3, bio: 2, anomaly: 1 },
+        put = (i, kind) => {
+          if ((rank[kind] || 0) > (rank[this.starTrace[i]] || 0)) this.starTrace[i] = kind;
+        };
+      for (const def of u.leads()) put(def.systemIndex, u.trace(def.id));
+      if (w) for (let i = 0; i < w.next; i++) {
+        const id = w.order[i].def.id, kind = u.trace(id);
+        if (kind !== 'none' && !u.destroyed(id)) put(w.order[i].def.systemIndex, kind);
+      }
+    }
+    syncScan(dt, outside) {
+      const rig = this.scanRig,
+        job = this.scanJob,
+        id = job?.id || rig.id,
+        def = id && this.universe.get(id);
+      rig.on = M.damp(rig.on || 0, job ? 1 : 0, job ? 7 : 4, dt);
+      rig.beat = Math.max(0, (rig.beat || 0) - dt * 1.1);
+      if (job) rig.id = job.id;
+      rig.root.visible = !!def && rig.on > 0.01 && outside > 0.01;
+      if (rig.root.visible) {
+        const R = def.radius,
+          scale = this.renderScale(def.position),
+          k = rig.on * outside;
+        rig.phase = ((rig.phase || 0) + dt * 0.62) % 2;
+        rig.root.p = this.renderPoint(def.position);
+        rig.root.s = [scale, scale, scale];
+        rig.root.r = [def.tilt[0] * 0.5, 0, def.tilt[2] * 0.5];
+        rig.sweep.forEach((n, i) => {
+          // pole to pole and back, with a tail behind it
+          let q = rig.phase - i * 0.028;
+          if (q < 0) q = -q;
+          const a = (q > 1 ? 2 - q : q) * Math.PI,
+            r = Math.sin(a) * R * 1.035 + R * 0.012;
+          n.p[1] = Math.cos(a) * R * 1.035;
+          n.s = [r, R * (i ? 0.02 : 0.045), r];
+          n.alpha = k * (i ? 0.42 - i * 0.08 : 0.95);
+        });
+        rig.guides.forEach((n, i) => {
+          const r = R * (1.2 + i * 0.1);
+          n.r = [i ? 1.25 : 0.35, this.clockS * (i ? -0.3 : 0.42), i ? 0.5 : -0.2];
+          n.s = [r, R * 0.016, r];
+          n.alpha = k * 0.34;
+        });
+        const b = rig.beat,
+          r = R * (1.1 + (1 - b) * 0.9);
+        rig.pulse.visible = b > 0.01;
+        rig.pulse.s = [r, R * 0.02, r];
+        rig.pulse.alpha = b * 0.8 * outside;
+      }
+      const w = this.sweepRun;
+      this.sweepRings.forEach((n, i) => {
+        const t = w ? w.t * 0.42 - i / 3 : -1,
+          f = t < 0 ? 1 : t % 1;
+        n.visible = !!w && t >= 0 && outside > 0.01 && this.game.mode === 'space';
+        if (!n.visible) return;
+        const r = 30 + 8800 * f * f;
+        n.p = [0, -r * 0.075 - 3, 0];
+        n.s = [r, r * 0.012, r];
+        n.alpha = outside * Math.min(1, f * 6) * (1 - f) * 0.8;
+      });
     }
     applyEnvironment(interior = false) {
       const e = this.game.engine,
@@ -6828,9 +7736,14 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       e.skyOffset = [(this.position[0] * 0.0008) % 10000, 0, (this.position[2] * 0.0008) % 10000];
       e.surface = 0;
       e.fogD = 0;
-      e.ambient = interior ? 0.37 + b * 0.08 : 0.32 + b * 0.23;
+      e.ambient = interior ? 0.37 + b * 0.08 + (this.game.interior.archiveLight || 0) : 0.32 + b * 0.23;
       e.warp = this.warpAmount;
       e.impact = this.weapons.shake * 0.5;
+      if (interior) return;
+      // coming down through a world's sky, the picture turns into the one its ground will have
+      const look = b > 0.001 && K.SurfaceAtmospheres?.[this.nearestDef?.id]?.look;
+      e.look = look ? K.LOOK.map((v, i) => v + (look[i] - v) * b) : null;
+      document.body.classList.toggle('bright', b > 0.3);
     }
     aimedPlanet() {
       const direction = M.dir(this.yaw, this.pitch);
@@ -6844,7 +7757,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         const angle = Math.acos(M.clamp(cos, -1, 1));
         const tolerance = Math.asin(Math.min(0.99, def.radius / Math.max(1, dist))) + 0.026;
         if (angle < tolerance) {
-          const s = angle / Math.max(0.015, tolerance) + dist / 1e8;
+          // far off, a system's worlds crowd together: the one with a trace on it is meant
+          const s = angle / Math.max(0.015, tolerance) + dist / 1e8 -
+            (dist > SYSTEM_REACH && this.starTrace[def.systemIndex] && this.universe.traceKnown(def.id) === this.starTrace[def.systemIndex] ? 0.6 : 0);
           if (s < score) {
             score = s;
             best = def;
@@ -6995,32 +7910,132 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         if (collision.id !== this.target.id) this.auto = false;
       }
     }
-    scanTick(dt, background) {
+    /* ---------- precision scan: started by the player, on the world under the crosshair ---------- */
+    scanRange(def) {
+      return def.radius * 6 + 1500;
+    }
+    altitudeOf(def) {
+      return M.dist(this.position, def.position) - def.radius;
+    }
+    canScan(def) {
+      return !!def && !this.warp && this.universe.scan(def.id) < 5 && this.altitudeOf(def) <= this.scanRange(def);
+    }
+    startScan() {
       const u = this.universe,
-        def = this.nearestDef;
-      if (
-        background ||
-        !def ||
-        this.warp ||
-        this.auto ||
-        u.scan(def.id) >= 5 ||
-        this.nearestAltitude > def.radius * 6 + 900 ||
-        M.len(this.velocity) > 45
-      ) {
-        this.scanHold = 0;
-        this.scanOn = null;
+        ui = this.game.ui,
+        def = this.aimedPlanet();
+      if (!def) {
+        ui.toast('스캔할 행성을 조준하세요.', this.game.input.mobile ? '행성에 조준점을 맞추고 스캔을 누르세요.' : '행성에 조준점을 맞추고 F를 누르세요.', 3);
         return;
       }
-      if (this.scanOn !== def.id) {
-        this.scanOn = def.id;
-        this.scanHold = 0;
+      if (this.scanJob?.id === def.id) return; // already on it
+      if (u.scan(def.id) >= 5) {
+        this.scanShow = { id: def.id, until: this.clockS + 12 };
+        this.scanPause = null;
+        return;
       }
-      this.scanHold += dt;
-      if (this.scanHold < 6.5) return;
-      this.scanHold = 0;
-      const n = u.advanceScan(def.id),
-        line = u.scanLines(def.id)[n - 1];
-      this.game.ui.toast((n >= 5 ? '정밀 스캔 완료 · ' : '정밀 스캔 ' + n + '/5 · ') + u.displayName(def.id), line, 5);
+      if (this.warp) {
+        ui.toast('도약 중에는 스캔할 수 없습니다.', '', 3);
+        return;
+      }
+      const alt = this.altitudeOf(def),
+        range = this.scanRange(def);
+      if (alt > range) {
+        ui.toast('스캔 범위 밖 · ' + u.displayName(def.id),
+          '지표에서 ' + K.formatDistance(range) + ' 안으로 들어가야 합니다. 지금 ' + K.formatDistance(alt) + '.', 4);
+        return;
+      }
+      this.scanJob = { id: def.id, t: 0 };
+      this.scanPause = null;
+      this.scanShow = null;
+      this.scanRig.phase = 0;
+      this.game.audio.scanStart();
+    }
+    stopScan(why) {
+      const job = this.scanJob;
+      if (!job) return;
+      this.scanJob = null;
+      const n = this.universe.scan(job.id);
+      this.scanPause = { id: job.id, at: this.clockS };
+      this.game.audio.scanStop();
+      this.game.ui.toast('스캔 중단 · ' + n + '/5', why + ' 다시 스캔하면 ' + (n + 1) + '번째 줄부터 이어집니다.', 4.5);
+    }
+    scanStep(dt) {
+      const job = this.scanJob;
+      if (!job) return;
+      const u = this.universe,
+        def = u.get(job.id);
+      if (this.warp) return this.stopScan('도약했습니다.');
+      if (this.altitudeOf(def) > this.scanRange(def)) return this.stopScan('행성에서 너무 멀어졌습니다.');
+      job.t += dt;
+      if (job.t < SCAN_LINE) return;
+      job.t = 0;
+      const n = u.advanceScan(def.id);
+      this.scanRig.beat = 1;
+      if (n >= 5) {
+        this.scanJob = null;
+        this.scanShow = { id: def.id, until: this.clockS + 14 };
+        this.game.audio.scanDone();
+        if (this.game.mode !== 'space') this.game.ui.toast('정밀 스캔 완료 · ' + u.displayName(def.id), u.scanLines(def.id)[3], 5);
+      } else this.game.audio.scanLine(n);
+    }
+    // What the scan card has to show now: a scan under way, one just cut short, or one just finished.
+    scanCard() {
+      const u = this.universe,
+        job = this.scanJob;
+      if (job) return { id: job.id, state: 'run', n: u.scan(job.id), k: Math.min(1, job.t / SCAN_LINE) };
+      if (this.scanPause && this.clockS - this.scanPause.at < 5) return { id: this.scanPause.id, state: 'stop', n: u.scan(this.scanPause.id), k: 0 };
+      if (this.scanShow && this.clockS < this.scanShow.until) return { id: this.scanShow.id, state: 'done', n: 5, k: 1 };
+      return null;
+    }
+    /* ---------- sweep of the whole galaxy: outward from the ship, nearest worlds first ---------- */
+    startSweep() {
+      const ui = this.game.ui;
+      if (this.sweepRun) {
+        ui.toast('광역 스캔 ' + Math.floor(this.sweepFraction() * 100) + '%', '가까운 항성계부터 훑고 있습니다.', 2.5);
+        return;
+      }
+      const order = this.universe.planets
+        .map(def => ({ def, d: M.dist(this.position, def.position) }))
+        .sort((a, b) => a.d - b.d);
+      this.sweepRun = { t: 0, order, next: 0, maxD: order[order.length - 1].d + 1, counts: { settled: 0, bio: 0, anomaly: 0, none: 0 }, pings: [], pingT: 0 };
+      this.game.audio.sweepStart();
+      ui.toast('광역 스캔', '가까운 항성계부터 은하 전체를 훑습니다. 약 ' + SWEEP_TIME + '초.', 4);
+    }
+    sweepFraction() {
+      return this.sweepRun ? Math.min(1, this.sweepRun.t / SWEEP_TIME) : 0;
+    }
+    sweepStep(dt) {
+      for (let i = 0; i < this.starFlash.length; i++)
+        if (this.starFlash[i] > 0) this.starFlash[i] = Math.max(0, this.starFlash[i] - dt * 0.5);
+      const w = this.sweepRun;
+      if (!w) return;
+      w.t += dt;
+      const k = this.sweepFraction(),
+        reach = w.maxD * (0.04 + 0.96 * k * (0.55 + 0.45 * k)),
+        u = this.universe;
+      while (w.next < w.order.length && w.order[w.next].d <= reach) {
+        const { def, d } = w.order[w.next++],
+          kind = u.destroyed(def.id) ? 'none' : u.trace(def.id);
+        w.counts[kind]++;
+        if (kind === 'none') continue;
+        w.pings.push({ kind, far: d / w.maxD });
+        this.starFlash[def.systemIndex] = 1;
+      }
+      // one ping at a time, so a crowded system is heard as a run of them
+      w.pingT -= dt;
+      if (w.pings.length && w.pingT <= 0) {
+        const pg = w.pings.shift();
+        this.game.audio.sweepPing(pg.kind, pg.far);
+        w.pingT = w.pings.length > 6 ? 0.07 : 0.13;
+      }
+      if (w.t < SWEEP_TIME || w.pings.length) return;
+      this.sweepRun = null;
+      u.finishSweep();
+      const c = w.counts;
+      this.game.audio.sweepDone();
+      this.game.ui.toast('광역 스캔 완료',
+        '정주 흔적 ' + c.settled + '곳 · 생체 반응 ' + c.bio + '곳 · 이상 반응 ' + c.anomaly + '곳. 성도 맨 앞에 모아 두었습니다.', 8);
     }
     relicTick(dt, background) {
       const u = this.universe,
@@ -7060,9 +8075,32 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         : '';
     }
     scanLabel() {
-      return this.scanOn && this.scanOn === this.scanDef?.id
-        ? ' · 정밀 스캔 ' + Math.min(99, Math.floor((this.scanHold / 6.5) * 100)) + '%'
-        : '';
+      const job = this.scanJob;
+      return (job ? ' · 정밀 스캔 ' + this.universe.scan(job.id) + '/5' : '') +
+        (this.sweepRun ? ' · 광역 스캔 ' + Math.floor(this.sweepFraction() * 100) + '%' : '');
+    }
+    // Where the ship is: the system it is in, or between systems, and the world it is near.
+    whereabouts() {
+      let sys = null,
+        d = Infinity;
+      for (const x of this.universe.systems) {
+        const q = M.dist(this.position, x.position);
+        if (q < d) {
+          d = q;
+          sys = x;
+        }
+      }
+      const near = this.nearestDef,
+        close = near && this.nearestAltitude < this.scanRange(near);
+      return { sys: close ? this.universe.systems[near.systemIndex] : sys, inside: close || d < SYSTEM_REACH, near: close ? near : null };
+    }
+    showWhereabouts() {
+      const at = this.whereabouts(),
+        name = at.near && (at.near.living ? at.near.name : this.universe.displayName(at.near.id));
+      if (at.near) this.game.ui.setArea('현재 위치 · ' + at.sys.name + ' 항성계', name + (this.nearestAltitude <= this.deployAltitude ? ' · 창공' : ' 근처'));
+      else if (at.inside) this.game.ui.setArea('현재 위치', at.sys.name + ' 항성계');
+      else this.game.ui.setArea('현재 위치 · 가장 가까운 항성계 ' + at.sys.name, '항성계 사이');
+      this.here = at;
     }
     update(dt, input, background = false) {
       this.refreshTimer -= dt;
@@ -7083,6 +8121,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         if (input.mobile && (dx || dy)) this.auto = false;
         if (input.take('KeyT')) { this.game.flightAction(); if (this.game.busy) return; }
         if (input.take('KeyJ')) this.toggleWarp();
+        if (input.take('KeyF')) this.startScan();
+        if (input.take('KeyG')) this.startSweep();
         if (input.take('KeyQ')) {
           const def = this.aimedPlanet();
           if (def) {
@@ -7155,7 +8195,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         );
       }
       this.wasInSky = inSky;
-      this.scanTick(dt, background);
+      this.clockS += dt;
+      this.scanStep(dt);
+      this.sweepStep(dt);
       this.relicTick(dt, background);
       this.warpAmount = M.damp(this.warpAmount, M.clamp((M.len(this.velocity) - 2000) / 90000, 0, 1), 2, dt);
       this.weapons.update(dt, input, !background);
@@ -7170,22 +8212,12 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           roll: 0,
           fov: 76 + this.warpAmount * 9,
         };
-        const sys = this.universe.systems[this.target.systemIndex];
-        this.game.ui.setArea(
-          sys.name.toUpperCase() + ' · ' + sys.id.toUpperCase(),
-          inSky
-            ? this.nearestDef.name + ' · 창공'
-            : this.auto
-              ? this.target.name + '으로 항해'
-              : this.warp
-                ? '도약 항해'
-                : '우주 항해',
-        );
+        this.showWhereabouts();
         this.game.ui.prompt('조종석에서 일어나기', true, '일어나기');
         const speed = M.len(this.velocity),
           text = speed >= 1000 ? (speed / 1000).toFixed(1) + ' km/s' : Math.round(speed) + ' m/s';
         this.game.ui.setStatus(
-          (this.auto ? '자동항해 중' : this.warp ? '도약 항해' : inSky && speed < 1 ? '창공 정박' : '자유 항해') +
+          (this.auto ? '자동항해 · ' + this.universe.displayName(this.target.id) : this.warp ? '도약 항해' : inSky && speed < 1 ? '창공 정박' : '자유 항해') +
             this.scanLabel() +
             this.relicLabel() +
             (this.universe.cargo ? ' · 화물칸 ' + this.universe.cargo + '/20' : ''),
@@ -7203,6 +8235,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.auto = false;
       this.warp = false;
       this.warpAmount = 0;
+      this.scanJob = this.scanPause = this.scanShow = this.sweepRun = null;
+      this.starFlash.fill(0);
       this.weapons.reset();
       // Clear visual remnants from the previous account before rebuilding from the new save.
       for (const b of this.visuals.values()) this.worldRoot.remove(b.group);
@@ -7647,6 +8681,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
               : this.position[2] > 12
                 ? '격납고'
                 : '중앙 통로';
+      // the archive is lit from all sides: the heads stand along both walls, and one lamp overhead leaves half of them dark
+      this.archiveLight = 0.42 * M.smooth(25, 33, this.position[2]) * (1 - M.smooth(this.labStart - 3, this.labStart + 1, this.position[2]));
       this.game.ui.setArea('MOTHERSHIP · NØMAD', this.zone);
       if (input.take('KeyM')) {
         this.game.ui.navigation(this.labPose?.person.result ? this.labPose.person.lead : undefined);
@@ -10357,7 +11393,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         // The living past arm's length (detail 1) already have heads a few pixels across: the coarse sphere does for them too.
         const g0 = part.geo,
           b =
-            (g0 === 'lowSphere' && (lod === 0 || (lod === 1 && alive)) && store.tinySphere) ||
+            ((g0 === 'lowSphere' || g0 === 'feather') && (lod === 0 || (lod === 1 && alive)) && store.tinySphere) ||
             (g0 === 'lowCyl' && lod === 0 && store.hex) ||
             store[g0];
         if (!b) continue;

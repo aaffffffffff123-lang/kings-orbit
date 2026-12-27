@@ -50,6 +50,7 @@
       this.space = new K.Space(this);
       this.interior = new K.Interior(this);
       this.ui = new K.UI(this);
+      this.spaceUI = new K.SpaceUI(this);
       this.cloud = new K.CloudSave(this);
       this.cloudUI = new K.CloudUI(this);
       this.input.onPause = () => {
@@ -317,6 +318,10 @@
       e.wounds.fill(0);
       e.skyBasis = null;
       e.skyOffset = [0, 0, 0];
+      e.shadowY = 0.048;
+      e.look = null;
+      // How near the scene comes to the camera: outdoors nothing does, and a farther near plane keeps thin layers apart in the distance.
+      e.near = this.mode === 'planet' ? 0.3 : this.mode === 'space' ? 1.2 : 0.06;
       if (this.mode === 'planet') {
         e.surface = 1;
         e.fog = [0.61, 0.75, 0.67];
@@ -330,6 +335,8 @@
           e.ambient = env.ambient;
           e.sun = env.sun.slice();
           e.noShadows = !!env.noShadows;
+          if (env.shadowY) e.shadowY = env.shadowY;
+          if (env.look) e.look = env.look;
           if (env.tint) e.tint = env.tint.slice();
           if (env.sunK != null) e.sunK = env.sunK;
           K.applySkyPalette(e, env);
@@ -342,6 +349,8 @@
         e.sun = [-0.55, 0.6, 0.65];
       }
       e.impact = 0;
+      // under a bright sky the readouts get a ground of their own
+      document.body.classList.toggle('bright', !!e.look);
     }
     async launch(force = false) {
       if (this.busy) return;
@@ -604,6 +613,7 @@
       }
     }
     labels() {
+      if (this.mode === 'space') return this.spaceUI.frame();
       const root = document.getElementById('worldLabels');
       if (this.mode === 'planet' && this.planet?.labels) return this.planetLabels(root, this.planet.labels());
       if (this.mode !== 'interior' || this.interior.labPose) {
@@ -740,7 +750,7 @@
   }
   // Some phone browsers run scripts of their own in every page. Only a promise of ours, broken before the first picture, stops the game.
   window.addEventListener('unhandledrejection', e => {
-    if (!game?.everDrawn && /\/(core|main|globe|eden|p\d+)\.js/.test(e.reason?.stack || '')) fatal(e.reason);
+    if (!game?.everDrawn && /\/(core|main|globe|eden|settled|p\d+)\.js/.test(e.reason?.stack || '')) fatal(e.reason);
   });
   // A file named in manifest.js failed to load (release layout): index.html already says which. Do not start half a game.
   if (!K.LoadError)

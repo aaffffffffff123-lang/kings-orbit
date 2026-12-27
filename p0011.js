@@ -124,7 +124,7 @@
             y = this.height(x, z) + 0.12;
           const n = mesh(this.root, 'box', [x, y, z], [24, 0.12, 68], i % 3 ? C.hot : '#ff7629', { em: 0.45, type: 1 });
           n.r[1] = Math.sin(i * 0.62) * 0.13;
-          mesh(this.root, 'box', [x, y + 0.03, z], [7, 0.05, 70], C.light, { em: 0.3, type: 1 });
+          mesh(this.root, 'box', [x, y + 0.12, z], [7, 0.05, 70], C.light, { em: 0.3, type: 1 });
         }
       mesh(this.root, 'sphere', [-930, 720, -2000], [620, 620, 620], '#8f7667');
       const ring = mesh(this.root, 'ring', [-930, 720, -2000], [690, 690, 690], C.rust, { alpha: 0.48, type: 3 });
