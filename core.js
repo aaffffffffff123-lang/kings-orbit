@@ -8816,7 +8816,8 @@ html[lang=ko] .atlasPanel{word-break:keep-all}
         const fig = heads
           ? group(g, [-3.5 + col * 1.75, 0, hz - 4.1 + row * 1.15])
           : group(g, [-4.4 + col * 2.2, 0, hz - 2.6 + row * 2.1]);
-        if (person.pieces) {
+        if (K.mended?.(person)) K.standDoll(this.game, fig, person);
+        else if (person.pieces) {
           mesh(fig, 'box', [0, 0.27, 0], [1, 0.5, 0.78], C.edge);
           mesh(fig, 'box', [0, 0.54, 0], [1.06, 0.1, 0.84], C.panel);
           mesh(fig, 'box', [0, 0.6, 0], [0.38, 0.025, 0.16], C.amber);
@@ -8918,7 +8919,7 @@ html[lang=ko] .atlasPanel{word-break:keep-all}
         key =
           slots.map(x => (x.type === 'head' ? 'h' + x.t.id : 'r' + x.id)).join('|') +
           '#' +
-          this.game.universe.hold.map(p => [p.from, p.species, p.seed, p.result, p.pieces ? 1 : 0].join('-')).join('.') +
+          this.game.universe.hold.map(p => [p.from, p.species, p.seed, p.result, p.pieces ? K.mended?.(p) || 1 : 0].join('-')).join('.') +
           '#' +
           (this.game.universe.freeing ? 1 : 0);
       if (key === this.galleryKey) return;
@@ -13950,6 +13951,67 @@ html[lang=ko] .atlasPanel{word-break:keep-all}
   'use strict';
   const { M, group, mesh } = K,
     TAU = Math.PI * 2;
+  // the edition for Korea: the people on the bench are stuffed dolls
+  const stuffed = () => !!window.HG_MILD;
+  const COTTON = ['#ffffff', '#f4efe4', '#fbf8f1'];
+  function tuft(g, at, r, n, seed) {
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.4 + seed,
+        k = i ? 0.35 + 0.65 * ((i * 0.618 + seed) % 1) : 0,
+        s = r * (0.75 + 0.5 * ((i * 0.37 + seed) % 1));
+      mesh(g, 'sphere', [at[0] + Math.cos(a) * r * k, at[1] + r * 0.55 * ((i * 0.53 + seed) % 1), at[2] + Math.sin(a) * r * k], [s, s * 0.86, s], COTTON[i % 3], { em: 0.42 });
+    }
+  }
+  function ripSound(audio, big) {
+    if (!audio.live()) return;
+    const d = audio.spot(0, 1.5),
+      n = big ? 17 : 10;
+    for (let i = 0; i < n; i++) audio.noiseHit(0.022, 0.2 + 0.1 * Math.sin(i * 1.7), 3000 + i * 130, d, 'bandpass', 2100 + i * 90, i * (big ? 0.021 : 0.017), 1.5);
+    const end = n * (big ? 0.021 : 0.017);
+    audio.tone(big ? 250 : 380, 0.13, 0.26, big ? 610 : 820, d, 'sine', end);
+    audio.noiseHit(0.24, 0.12, 900, d, 'lowpass', 190, end);
+  }
+  function sewSound(audio) {
+    if (!audio.live()) return;
+    const d = audio.spot(0, 1.5);
+    for (let i = 0; i < 9; i++) {
+      audio.noiseHit(0.02, 0.34, 4300, d, 'bandpass', 2500, i * 0.05, 2);
+      audio.tone(i % 2 ? 260 : 190, 0.024, 0.13, 120, d, 'square', i * 0.05);
+    }
+    audio.tone(520, 0.12, 0.24, 1180, d, 'sine', 0.47);
+  }
+  function squeak(audio) {
+    if (!audio.live()) return;
+    const d = audio.spot(0, 1.5);
+    for (const at of [0, 0.42, 0.84]) {
+      audio.tone(720, 0.1, 0.2, 1500, d, 'triangle', at);
+      audio.tone(1420, 0.13, 0.15, 800, d, 'triangle', at + 0.12);
+    }
+  }
+  // which limb is sewn to which stump, kept in this browser
+  const seams = {
+    key: (person) => [person.from, person.species, person.seed].join('/'),
+    all: (() => {
+      try {
+        return JSON.parse(localStorage.getItem('ko-seams')) || {};
+      } catch (e) {
+        return {};
+      }
+    })(),
+    get(person) {
+      return this.all[this.key(person)];
+    },
+    set(person, now) {
+      delete this.all[this.key(person)];
+      if (Object.keys(now).length) this.all[this.key(person)] = now;
+      const old = Object.keys(this.all);
+      while (old.length > 40) delete this.all[old.shift()];
+      try {
+        localStorage.setItem('ko-seams', JSON.stringify(this.all));
+      } catch (e) {}
+    },
+  };
+  const THREAD = '#e0333f';
   const parents = [-1, 0, 0, 2, 0, 4, 0, 0],
     groupForBone = [0, 0, 0, 1, 2, 3, 4, 5, 6, 7],
     joints = [2, 3, 4, 5, 6, 7, 8, 9];
@@ -14079,6 +14141,12 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
       ? [x, Math.atan2(m[8], m[10]), Math.atan2(m[1], m[5])]
       : [x, Math.atan2(-m[2], m[0]), 0];
   }
+  // the way back through a turn and a move
+  function undo(m) {
+    const r = [m[0], m[4], m[8], 0, m[1], m[5], m[9], 0, m[2], m[6], m[10], 0, 0, 0, 0, 1];
+    for (let i = 0; i < 3; i++) r[12 + i] = -(r[i] * m[12] + r[4 + i] * m[13] + r[8 + i] * m[14]);
+    return Float32Array.from(r);
+  }
   function strand(node, a, b, width) {
     const delta = M.sub(b, a),
       len = M.len(delta);
@@ -14108,7 +14176,7 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
       this.makeBody();
       this.splashes = group(ship.galleryRoot, [0, 1.04, pose.z]);
       this.fibres = [0, 1, 2].map((_, i) =>
-        mesh(this.actor, 'cylinder', origin, unit, i === 1 ? '#dc9c7b' : this.sp.blood),
+        mesh(this.actor, 'cylinder', origin, unit, stuffed() ? COTTON[i] : i === 1 ? '#dc9c7b' : this.sp.blood, stuffed() ? { em: 0.42 } : undefined),
       );
       this.fibres.forEach((n) => (n.visible = false));
       this.shadow = group(ship.galleryRoot, [0, 1.037, pose.z]);
@@ -14260,10 +14328,184 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
           this.limit(p);
           p.node.p[2] += this.floor - this.bounds(p).lo[2];
         }
+      const sewn = stuffed() && seams.get(this.person);
+      for (const id in sewn || {})
+        if (this.parts[id]?.loose && this.parts[sewn[id]]?.caps && this.open(this.parts[id], sewn[id])) {
+          this.parts[id].sewn = sewn[id];
+          this.parts[id].sleep = true;
+          this.stitches(sewn[id], 1);
+        }
+      if (sewn) this.hang();
+    }
+    // Sewing. A stump does not mind which limb it gets.
+    open(p, j) {
+      if (!this.parts[j].loose || this.parts.some((q) => q.sewn === j)) return false;
+      for (let q = this.parts[parents[j]]; q; q = !q.id || (q.loose && q.sewn == null) ? null : this.parts[parents[q.sewn ?? q.id]])
+        if (q === p) return false;
+      return true;
+    }
+    // where a limb sits once its end meets stump j, turned so its front stays up
+    seat(p, j) {
+      const end = this.parts[j].caps[0],
+        own = undo(M.compose(p.caps[1].p, p.caps[1].r)),
+        at = M.compose(end.p, end.r);
+      p.seats ||= {};
+      if (!p.seats[j]) {
+        let best = -9;
+        for (let i = 0; i < 24; i++) {
+          const m = M.mm(M.mm(at, M.mm(M.compose(origin, [Math.PI, 0, 0]), M.compose(origin, [0, (i * TAU) / 24, 0]))), own);
+          if (m[10] > best + 1e-4) {
+            best = m[10];
+            p.seats[j] = m;
+          }
+        }
+      }
+      return M.mm(this.matrix(this.parts[parents[j]]), p.seats[j]);
+    }
+    sit(p, j) {
+      let m = this.seat(p, j);
+      if (p.kick) {
+        // swing about the seam
+        const at = M.transform(m, p.caps[1].p),
+          turn = M.compose(origin, [0, 0, p.kick]);
+        m = M.mm(M.compose(at), M.mm(turn, M.mm(M.compose(M.mul(at, -1)), m)));
+      }
+      p.node.p = Array.from(m.slice(12, 15));
+      p.node.r = rotation(m);
+    }
+    hang() {
+      for (let n = 0; n < 4; n++)
+        for (const p of this.parts)
+          if (p.sewn != null) {
+            this.sit(p, p.sewn);
+            if (this.grip?.p === p && this.grip.pull) p.node.p = M.add(p.node.p, this.grip.pull);
+          }
+    }
+    aim(p, x, y) {
+      const end = M.transform(this.matrix(p), p.caps[1].p),
+        gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]),
+        spot = (j) => M.transform(this.matrix(this.parts[parents[j]]), this.parts[j].caps[0].p),
+        // the finger is measured at the height of the stump it points at
+        touch = (at) => gap(this.plane(x, y, this.target[1] + at[2]), at);
+      if (p.from != null) {
+        if (touch(spot(p.from)) > 0.42) p.from = null;
+        else return null;
+      }
+      let best = null,
+        near = 1;
+      for (let j = 1; j < this.parts.length; j++) {
+        if (!this.open(p, j)) continue;
+        const at = spot(j),
+          d = Math.min(touch(at) / 0.26, gap(end, at) / 0.18, gap(p.node.p, at) / 0.18) / (this.grip.aim === j ? 1.4 : 1);
+        if (d < near) {
+          near = d;
+          best = j;
+        }
+      }
+      return best;
+    }
+    stitches(j, done) {
+      const end = this.parts[j].caps[0],
+        w = j === 1 ? 0.1 : j >= 6 ? 0.065 : 0.052;
+      if (!end.seam) {
+        end.seam = group(end);
+        for (let i = 0; i < 9; i++) {
+          const a = (i * TAU) / 9,
+            g = group(end.seam, [Math.sin(a) * w * 1.42, 0, Math.cos(a) * w * 1.42]);
+          g.r = [0, a, 0];
+          for (const turn of [-0.62, 0.62]) mesh(g, 'cylinder', origin, [w * 0.2, w * 1.5, w * 0.2], THREAD, { em: 0.3 }).r = [0, 0, turn];
+        }
+      }
+      end.seam.visible = !!done;
+      end.sewing = done === 1 ? 1 : 0;
+      end.seam.children.forEach((g) => (g.visible = done === 1));
+    }
+    sew(p, j) {
+      p.sewn = j;
+      p.from = null;
+      p.velocity = [0, 0, 0];
+      p.spin = [0, 0, 0];
+      p.sleep = true;
+      this.sit(p, j);
+      this.stitches(j, 0.01);
+      sewSound(this.game.audio);
+      if (this.whole()) this.wake = -0.5;
+      this.note(labels[p.id] + ' 봉합');
+      if (this.game.input.mobile) navigator.vibrate?.([8, 40, 8, 40, 8]);
+      seams.set(this.person, { ...seams.get(this.person), [p.id]: j });
+    }
+    // every torn end has something on it
+    whole() {
+      return this.parts.some((p) => p.loose) && this.parts.every((p) => !p.loose || p.sewn != null);
+    }
+    wriggle(dt) {
+      if (this.wake == null) return;
+      const before = this.wake;
+      this.wake += dt;
+      if (before < 0 && this.wake >= 0) squeak(this.game.audio);
+      const t = this.wake,
+        k = t > 0 && t < 1.5 && this.whole() ? Math.sin((t / 1.5) * Math.PI) : 0;
+      for (const p of this.parts.slice(1)) {
+        if (this.grip?.p === p) continue;
+        const swing = k * 0.3 * Math.sin(t * 24 + p.id * 2.1);
+        p.kick = swing;
+      }
+      this.actor.p[2] = k * 0.07 * Math.abs(Math.sin(t * 12));
+      if (t >= 1.5) {
+        this.wake = null;
+        this.actor.p[2] = 0;
+        for (const p of this.parts) p.kick = 0;
+      }
+    }
+    unsew(p) {
+      const j = p.sewn,
+        kept = { ...seams.get(this.person) };
+      p.sewn = null;
+      p.from = j;
+      this.parts[j].caps[0].seam.visible = false;
+      delete kept[p.id];
+      seams.set(this.person, kept);
+      ripSound(this.game.audio, p.id === 1);
+      this.splash(p, M.transform(this.matrix(this.parts[parents[j]]), this.parts[j].caps[0].p));
+      this.note(labels[p.id] + ' 분리');
+      if (this.game.input.mobile) navigator.vibrate?.(15);
+    }
+    // dashes around every stump the limb in hand could go on
+    guides(dt) {
+      const p = this.grip?.p,
+        held = p?.loose && p.sewn == null;
+      this.beat = (this.beat || 0) + dt;
+      for (let j = 1; j < this.parts.length; j++) {
+        const end = this.parts[j].caps[0],
+          on = held && p.from !== j && this.grip.aim == null && this.open(p, j);
+        if (on && !end.ring) {
+          const w = j === 1 ? 0.1 : j >= 6 ? 0.065 : 0.052;
+          end.ring = group(end, [0, w * 0.5, 0]);
+          for (let i = 0; i < 10; i++) {
+            const a = (i * TAU) / 10;
+            mesh(end.ring, 'cylinder', [Math.sin(a) * w * 2.3, 0, Math.cos(a) * w * 2.3], [w * 0.36, w * 0.86, w * 0.36], '#ff4350', { em: 1.1 }).r = [0, a, Math.PI / 2];
+          }
+        }
+        if (end.ring) {
+          end.ring.visible = !!on;
+          const k = 1 + 0.13 * Math.sin(this.beat * 7);
+          end.ring.s = [k, k, k];
+        }
+        if (end.sewing != null && end.sewing < 1 && end.seam?.visible) {
+          end.sewing = Math.min(1, end.sewing + dt / 0.45);
+          end.seam.children.forEach((g, i) => (g.visible = end.sewing * 9 >= i));
+        }
+      }
     }
     cap(p, joint, normal, w) {
       const g = group(p.node, M.sub(joint, p.center));
       g.r = [Math.acos(M.clamp(normal[1], -1, 1)), Math.atan2(normal[0], normal[2]), 0];
+      if (stuffed()) {
+        tuft(g, [0, w * 0.1, 0], w * 1.25, 11, p.id * 0.7);
+        tuft(g, [0, w * 0.95, 0], w * 0.7, 5, p.id + 0.4);
+        g.visible = false;
+        return g;
+      }
       mesh(g, 'sphere', [0, 0, 0], [w * 2, w * 0.65, w * 1.8], this.sp.blood);
       for (let i = 0; i < 6; i++) {
         const a = (i * TAU) / 6;
@@ -14305,7 +14547,7 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
         hi = [-Infinity, -Infinity, -Infinity];
       for (const q of this.parts) {
         let root = q;
-        while (root !== p && root.id && !root.loose) root = this.parts[parents[root.id]];
+        while (root !== p && root.id && (!root.loose || root.sewn != null)) root = this.parts[parents[root.sewn ?? root.id]];
         if (root !== p) continue;
         const mat = this.matrix(q);
         // A tilted helmet touches the metal with its shell, not a corner of its bounding box.
@@ -14429,7 +14671,8 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
       g.base = Array.from(this.matrix(p).slice(12, 15));
       g.height = this.target[1] + g.base[2];
       g.point = this.plane(x, y, g.height);
-      g.wasLoose = p.loose;
+      g.wasLoose = p.loose && p.sewn == null;
+      p.from = null;
       p.sleep = false;
       p.velocity = [0, 0, 0];
       p.spin = [0, 0, 0];
@@ -14451,6 +14694,19 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
           delta = M.sub(this.plane(x, y, g.height), g.point),
           d = Math.hypot(delta[0], delta[1]);
         const threshold = p.id === 1 ? 0.235 : 0.19;
+        if (p.sewn != null) {
+          if (d < threshold) {
+            g.pull = [delta[0] * 0.4, delta[1] * 0.4, Math.min(0.065, d * 0.26)];
+            if (d > 0.07 && !g.strained) {
+              g.strained = true;
+              this.game.audio.noiseHit(0.09, 0.07, 2600, null, 'bandpass', 1700, 0, 1.4);
+            }
+            g.prev = [x, y];
+            return;
+          }
+          g.pull = null;
+          this.unsew(p);
+        }
         if (!p.loose) {
           const pm = this.matrix(this.parts[parents[p.id]]);
           p.node.p = M.add(
@@ -14460,25 +14716,38 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
           this.parts[0].node.r[1] = M.clamp(delta[0] * 0.3, -0.06, 0.06);
           if (d >= threshold) {
             this.detach(p);
+            p.from = p.id;
             this.pose.task = null;
             this.pose.scan = null;
             this.ship.labScanner.visible = false;
             this.game.ui.labMonitor(null);
-            this.game.audio.squelch(p.id === 1 ? 'tear' : 'pop', 0, 0.9);
+            if (stuffed()) ripSound(this.game.audio, p.id === 1);
+            else this.game.audio.squelch(p.id === 1 ? 'tear' : 'pop', 0, 0.9);
             this.splash(p);
             this.note(labels[p.id] + ' 분리');
             if (this.game.input.mobile) navigator.vibrate?.(15);
           } else if (d > 0.07 && !g.strained) {
             g.strained = true;
-            this.game.audio.squelch('slice', 0, 0.23);
+            if (stuffed()) this.game.audio.noiseHit(0.09, 0.07, 2600, null, 'bandpass', 1700, 0, 1.4);
+            else this.game.audio.squelch('slice', 0, 0.23);
           }
         }
         if (p.loose) {
+          if (g.turn) p.node.r = g.turn;
           p.node.p = M.add(g.base, [delta[0], delta[1], 0.13 + Math.min(0.11, d * 0.22)]);
           const motion = [x - g.prev[0], y - g.prev[1]];
           p.node.r[0] += M.clamp(motion[1] * 0.009, -0.4, 0.4);
           p.node.r[1] += M.clamp(motion[0] * 0.011, -0.45, 0.45);
           this.limit(p);
+          if (stuffed()) {
+            g.turn = p.node.r.slice();
+            const j = Math.hypot(dx, dy) > 12 ? this.aim(p, x, y) : null;
+            if (j != null) {
+              this.sit(p, j);
+              if (j !== g.aim) this.game.audio.tone(640, 0.05, 0.14, 980);
+            }
+            g.aim = j;
+          }
           g.delta = M.sub(delta, g.deltaAt || delta);
           g.deltaAt = delta;
           if (!this.person.pieces?.[p.id]) {
@@ -14495,7 +14764,11 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
       if (e?.type === 'pointerup' && (e.clientX !== g.prev[0] || e.clientY !== g.prev[1])) this.move(e);
       const p = g.p;
       if (p?.id) {
-        if (p.loose) {
+        if (p.sewn != null) g.pull = null;
+        else if (p.loose && g.aim != null) {
+          this.sew(p, g.aim);
+          this.save(p);
+        } else if (p.loose) {
           const tap =
             g.wasLoose &&
             e?.type === 'pointerup' &&
@@ -14514,9 +14787,17 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
       this.grip = null;
       if (this.canvas.hasPointerCapture(g.pid)) this.canvas.releasePointerCapture(g.pid);
     }
-    splash(p) {
+    splash(p, from) {
       const parent = this.parts[parents[p.id]],
-        at = M.transform(this.matrix(parent), M.sub(p.joint, parent.center));
+        at = from || M.transform(this.matrix(parent), M.sub(p.joint, parent.center));
+      if (stuffed()) {
+        for (let i = 0; i < 16; i++) {
+          const r = 0.03 + Math.random() * 0.035,
+            n = mesh(this.actor, 'lowSphere', at, [r, r * 0.86, r], COTTON[i % 3], { em: 0.42 });
+          this.drops.push({ n, fluff: Math.random() * TAU, v: [(Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.9, 0.35 + Math.random() * 0.75] });
+        }
+        return;
+      }
       for (let i = 0; i < 9; i++) {
         const n = mesh(this.actor, 'tinySphere', at, [0.015, 0.018, 0.015], this.sp.blood);
         this.drops.push({
@@ -14541,7 +14822,7 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
       const grip = this.grip?.p,
         attached = grip?.id && !grip.loose;
       for (const p of this.parts) {
-        if (!p.loose || p === grip || p.sleep) continue;
+        if (!p.loose || p === grip || p.sleep || p.sewn != null) continue;
         p.velocity[2] -= 3.2 * dt;
         p.node.p = M.add(p.node.p, M.mul(p.velocity, dt));
         p.node.r = M.add(p.node.r, M.mul(p.spin, dt));
@@ -14558,6 +14839,11 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
         }
       }
       this.parts[0].node.r[1] *= Math.exp(-dt * 10);
+      if (stuffed()) {
+        this.wriggle(dt);
+        this.hang();
+        this.guides(dt);
+      }
       for (const [i, n] of this.fibres.entries()) {
         if (!attached) {
           n.visible = false;
@@ -14569,10 +14855,23 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
           b = M.transform(this.matrix(grip), joint);
         a[0] += (i - 1) * 0.014;
         b[0] += (i - 1) * 0.012;
-        strand(n, a, b, i === 1 ? 0.018 : 0.011);
+        strand(n, a, b, stuffed() ? (i === 1 ? 0.05 : 0.026) : i === 1 ? 0.018 : 0.011);
       }
       for (const drop of this.drops) {
         if (!drop.v) continue;
+        if (drop.fluff != null) {
+          // fluff: thrown up, stopped by the air, then swaying down
+          const k = Math.exp(-dt * 2.2);
+          drop.v[0] = drop.v[0] * k + Math.cos((drop.fluff += dt * 2.6)) * 0.05 * dt;
+          drop.v[1] *= k;
+          drop.v[2] = drop.v[2] * k - 0.42 * dt;
+          drop.n.p = M.add(drop.n.p, M.mul(drop.v, dt));
+          if (drop.n.p[2] <= this.floor + 0.012) {
+            drop.n.p[2] = this.floor + 0.012;
+            drop.v = null;
+          }
+          continue;
+        }
         drop.v[2] -= 2.8 * dt;
         drop.n.p = M.add(drop.n.p, M.mul(drop.v, dt));
         if (drop.n.p[2] <= this.floor + 0.004) {
@@ -14609,4 +14908,27 @@ body.tableWork #world{cursor:grab;touch-action:none}body.tableWork #world:active
     }
   }
   K.SpecimenTable = SpecimenTable;
+  // A doll with every end sewn up goes back to its place in the hold, the way it was put together.
+  K.mended = (person) => {
+    const sewn = stuffed() && person.pieces && seams.get(person);
+    return sewn && Object.keys(person.pieces).every((id) => sewn[id] != null) ? JSON.stringify(sewn) : '';
+  };
+  K.standDoll = (game, fig, person) => {
+    const T = Object.create(SpecimenTable.prototype);
+    T.game = game;
+    T.person = person;
+    T.sp = K.Species[person.species] || K.Species.subject;
+    T.pose = { fig, person, z: 0 };
+    T.actor = group(fig);
+    T.makeBody();
+    let low = Infinity;
+    for (const p of T.parts) {
+      const m = T.matrix(p);
+      for (let i = 0; i < p.contactPoints.length; i += 3)
+        low = Math.min(low, m[13] + m[1] * p.contactPoints[i] + m[5] * p.contactPoints[i + 1] + m[9] * p.contactPoints[i + 2]);
+    }
+    for (const p of T.parts) for (const n of p.meshes) n.em = Math.max(n.em || 0, 0.16);
+    T.actor.s = [1 / 1.15, 1 / 1.15, 1 / 1.15];
+    T.actor.p = [0, -low / 1.15, 0];
+  };
 })((window.KO ||= {}));

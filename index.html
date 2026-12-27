@@ -413,4 +413,24 @@ body.touch #flightActions #recoverAction{position:fixed;top:auto;right:calc(env(
   });
 })();
 </script>
+<script>
+/* 한국판 글상자(/arcade/region.js)가 지역 이름과 소리 버튼을 가리지 않게: 좁은 화면에서만 옮긴다 */
+if (window.HG_MILD) (function () {
+  var r = document.documentElement.style, area = document.querySelector('.areaLabel'), panel = document.getElementById('panelWrap');
+  function lay() {
+    var table = document.body.classList.contains('tableWork'),
+      on = (innerWidth < 600 || innerHeight < 500) && panel.classList.contains('hidden') && (table || area.offsetWidth);
+    if (on) {
+      r.setProperty('--hg-sign-left', 'calc(12px + env(safe-area-inset-left))');
+      r.setProperty('--hg-sign-top', table ? 'calc(100px + env(safe-area-inset-top))' : Math.round(area.getBoundingClientRect().bottom + 8) + 'px');
+    } else {
+      r.removeProperty('--hg-sign-left');
+      r.removeProperty('--hg-sign-top');
+    }
+  }
+  setInterval(lay, 400);
+  addEventListener('resize', lay);
+  lay();
+})();
+</script>
 </body></html>
