@@ -4563,10 +4563,6 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       }
       return r;
     }
-    validRecord(r) {
-      if (typeof r?.name !== 'string') throw new CloudError('DATA', '서버 응답 형식이 다릅니다. 기존 기록을 유지합니다.');
-      return this.validSave(r);
-    }
     // Account changes wait for old asynchronous work. A late old login must never
     // restore one player's save into another player's newly selected identity.
     async identityTask(work) {
@@ -4589,6 +4585,18 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       await this.ping();
       const proof = await this.proof(name, password);
       this.game.persist();
+      // The proof is salted with the name, so the same proof under another name is this very account, kept by an older version
+      // under a name the server had changed. The typed name comes back, and progress that could not be sent goes up again.
+      if (this.meta?.proof === proof && this.meta.id !== idKey(name)) {
+        const old = this.meta.id;
+        Object.assign(this.meta, { id: idKey(name), name });
+        this.save.key = this.save.profileKey(this.meta.id);
+        this.save.write();
+        this.store();
+        try {
+          for (const key of [META + encodeURIComponent(old), this.save.profileKey(old)]) localStorage.removeItem(key);
+        } catch {}
+      }
       if (this.meta?.dirty && this.meta.id !== idKey(name)) {
         await this.flush({ accountTask: true });
         if (this.meta.dirty)
@@ -4607,13 +4615,10 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         if (register && e.code === 'NETWORK') r = await this.request('register', extra);
         else throw e;
       }
-      this.validRecord(r);
-      // The name goes on the screen. One that could never have been registered is not taken from the server.
-      try {
-        if (this.name(r.name) !== r.name) r.name = name;
-      } catch {
-        r.name = name;
-      }
+      this.validSave(r);
+      // Only the name the player typed is used, whatever the server sends back. Its own spelling counts when it is the same name.
+      // The server's sheet can turn 007 into the number 7, and that name would open nobody's record.
+      r.name = idKey(String(r.name)) === idKey(name) ? String(r.name) : name;
       const id = idKey(r.name);
       let old = null;
       try {
@@ -4670,7 +4675,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       }
     }
     reconcile(r) {
-      this.validRecord(r);
+      this.validSave(r);
       const m = this.meta;
       if (m.pending && r.opId === m.pending.opId) {
         m.rev = r.rev;
@@ -4830,7 +4835,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         this.status('saved', '선택한 이 기기 기록을 서버에 저장했습니다.');
       } else {
         // Fetch once more; a third device may have updated the server since the dialog opened.
-        const latest = this.validRecord(await this.request('login', this.credentials()));
+        const latest = this.validSave(await this.request('login', this.credentials()));
         this.meta.rev = latest.rev;
         this.meta.updatedAt = latest.updatedAt;
         this.meta.pending = null;
