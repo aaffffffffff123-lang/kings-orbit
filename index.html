@@ -220,6 +220,20 @@ body.touch #flightActions #recoverAction{position:fixed;top:auto;right:calc(env(
     top: -4px; right: -4px; bottom: -4px; left: -4px;
   }
 }
+/* Chrome 107 and older do not know dvh. Without a height limit a long panel ran off the screen, buttons and all. */
+@supports not (height: 100dvh) {
+  .panelBackdrop{grid-template-rows:100%}
+  .panel,.atlasPanel{max-height:calc(100% - 28px)}
+}
+/* The stop screen and the slow-start line. Both may come up while the GPU is in trouble, so nothing here asks it for more. */
+#fatal{background:#02070b;-webkit-backdrop-filter:none;backdrop-filter:none}
+#fatal .finePrint{font-size:11px;margin:14px 0 0}
+#fatalDetail:empty{display:none}
+#loadSlow{margin-top:18px;min-height:42px;font-size:13px;line-height:1.6;color:#a9c2bb;opacity:0;animation:appear .6s 8s forwards}
+#loadSlow p{margin:0}
+#loadSlow button{margin-top:14px}
+@keyframes appear{to{opacity:1}}
+:lang(ko) #loadSlow,:lang(ko) #fatal p,:lang(ko) #fatal h2,:lang(ko) .toast{word-break:keep-all}
 </style><style>select[data-game-language]{border:1px solid var(--line);border-radius:5px;background:#121d24;color:var(--ink);padding:5px 7px;font:12px system-ui;max-width:9em}#titleContent select[data-game-language]{margin-top:12px}</style>
 </head><body>
 <canvas id="world" tabindex="0" aria-label="FIRST CONTACTS 3D 게임"></canvas>
@@ -288,44 +302,105 @@ body.touch #flightActions #recoverAction{position:fixed;top:auto;right:calc(env(
  <div id="toast" class="toast"><strong></strong><span></span></div>
  <div id="damageFlash"></div>
  <div id="transition"><div><strong></strong><span></span></div></div>
- <div id="loading" class="loading"><div class="loadInner"><div class="orbitMark"></div><div class="eyebrow" id="loadTitle">AWAKENING NØMAD</div><div class="loadBar"><div></div></div><div class="loadDesc" id="loadDesc">항법 장치와 선내 시스템을 깨우는 중</div></div></div>
+ <div id="loading" class="loading"><div class="loadInner"><div class="orbitMark"></div><div class="eyebrow" id="loadTitle">AWAKENING NØMAD</div><div class="loadBar"><div></div></div><div class="loadDesc" id="loadDesc">항법 장치와 선내 시스템을 깨우는 중</div><div id="loadSlow"><p role="status"></p><button class="secondary hidden" onclick="location.reload()"></button></div></div></div>
  <div id="panelWrap" class="panelBackdrop hidden"><section id="panel" class="panel" tabindex="-1" role="dialog" aria-modal="true" aria-label="게임 메뉴"></section></div>
- <div id="fatal" class="panelBackdrop hidden"><section class="panel"><div class="eyebrow">SYSTEM INTERRUPTED</div><h2>항해를 시작하지 못했습니다.</h2><p class="text" id="fatalText"></p><div class="panelActions"><button class="primary" onclick="location.reload()">다시 시도 ↗</button></div></section></div>
+ <div id="fatal" class="panelBackdrop hidden"><section class="panel"><div class="eyebrow">SYSTEM INTERRUPTED</div><h2>항해를 시작하지 못했습니다.</h2><p class="text" id="fatalText"></p><p class="finePrint" id="fatalDetail" translate="no"></p><div class="panelActions"><button class="primary" onclick="location.reload()">다시 시도 ↗</button></div></section></div>
  <div id="debug" class="hidden"></div>
 </div>
 
-<script src="game-i18n.js?v=0a8e21c086"></script>
+<script src="game-i18n.js?v=1ad7770425"></script>
 <script>
 /* Loads manifest.js fresh every time, then the files it names (core, planets, main) in order. */
 (function () {
   'use strict';
-  function fail(msg) {
-    (window.KO = window.KO || {}).LoadError = msg;
-    var l = document.getElementById('loading');
-    if (l) l.classList.add('hidden');
-    var f = document.getElementById('fatal');
-    if (f) f.classList.remove('hidden');
-    var t = document.getElementById('fatalText');
-    if (t) {
-      if (window.GameLocale) GameLocale.setText(t, msg);
-      else t.textContent = msg;
-    }
+  var K = (window.KO = window.KO || {}),
+    here = location.href.split(/[?#]/)[0].replace(/[^\/]*$/, ''),
+    // The last thing each file defines. A file can arrive and still break while it runs. That raises no load error, and the
+    // loading screen used to stay for good.
+    ends = { 'game-i18n.js': '', 'manifest.js': 'SurfaceFiles', 'core.js': 'SpecimenTable', 'globe.js': 'SurfaceGlobe', 'main.js': 'Game' },
+    TITLE = '항해를 시작하지 못했습니다.',
+    OLD = '브라우저가 오래되어 게임을 열 수 없습니다. 브라우저를 업데이트하거나 다른 브라우저로 열어 주세요.',
+    BROKEN = '게임 파일을 제대로 받지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.',
+    ERROR = '게임을 시작하다 오류가 났습니다. 다시 시도해 주세요.',
+    AGAIN = '다시 시도 ↗',
+    talk = {},
+    over = false,
+    quiet = 0;
+  // Also in game-i18n.js. A browser too old for the game cannot read that file either, so these are kept here as well.
+  talk[TITLE] = ['Couldn’t start the voyage.', '航海を開始できませんでした。', '无法开始航行。', '無法開始航行。'];
+  talk[OLD] = ['This browser is too old to run the game. Update it or open the game in another browser.', 'ブラウザが古いため、ゲームを開けません。ブラウザを更新するか、別のブラウザで開いてください。', '浏览器版本过旧，无法打开游戏。请更新浏览器，或换用其他浏览器打开。', '瀏覽器版本過舊，無法開啟遊戲。請更新瀏覽器，或改用其他瀏覽器開啟。'];
+  talk[BROKEN] = ['The game files did not arrive properly. Check your internet connection and try again.', 'ゲームのファイルを正しく受信できませんでした。インターネット接続を確認して、もう一度お試しください。', '游戏文件未能正常下载。请检查网络连接后重试。', '遊戲檔案未能正常下載。請檢查網路連線後再試一次。'];
+  talk[ERROR] = ['Something went wrong while starting the game. Please try again.', 'ゲームの起動中にエラーが発生しました。もう一度お試しください。', '启动游戏时出错。请重试。', '啟動遊戲時發生錯誤。請再試一次。'];
+  talk[AGAIN] = ['Try again ↗', '再試行 ↗', '重试 ↗', '重試 ↗'];
+  function $(id) {
+    return document.getElementById(id);
   }
+  function say(el, text) {
+    if (window.GameLocale) return GameLocale.setText(el, text);
+    var l = navigator.language || '',
+      i = /^ko/i.test(l) ? -1 : /^ja/i.test(l) ? 1 : /^zh-(hant|tw|hk|mo)/i.test(l) ? 3 : /^zh/i.test(l) ? 2 : 0;
+    el.textContent = i < 0 ? text : (talk[text] || [])[i] || '';
+  }
+  function fail(text, detail) {
+    var panel = $('fatal');
+    K.LoadError = text;
+    say(panel.querySelector('h2'), TITLE);
+    say($('fatalText'), text);
+    say(panel.querySelector('button'), AGAIN);
+    $('fatalDetail').textContent = detail;
+    $('loading').classList.add('hidden');
+    panel.classList.remove('hidden');
+  }
+  // One of our files did not arrive, or broke while running. Unless the browser is simply too old for it, fetch it again and
+  // reopen the page (the top of this file; three times at most), then say so.
+  function trouble(name, src, why) {
+    if (over) return;
+    over = true;
+    var old = false;
+    try {
+      new Function('a', 'a ||= 1; a ??= 1');
+    } catch (e) {
+      old = true;
+    }
+    if (!old && reopenPage(src)) return void (K.Reopening = true);
+    // A SyntaxError in a browser new enough means that half a file, or some other page, came in its place.
+    fail(old ? OLD : why && !/SyntaxError/.test(why) ? ERROR : BROKEN, name + (why ? ' · ' + why.replace(/^Uncaught /, '').slice(0, 120) : ''));
+  }
+  window.addEventListener('error', function (e) {
+    var tag = e.target && e.target.tagName === 'SCRIPT',
+      src = (tag ? e.target.src : e.filename) || '',
+      name = src.split(/[?#]/)[0].slice(here.length);
+    // A planet that breaks while running is asked for again on landing.
+    if (here && src.indexOf(here) === 0 && (tag || name in ends)) trouble(name, src, e.message || '');
+  }, true);
+  // The line under the loading bar. CSS brings it in after eight seconds.
+  function slow(stalled) {
+    var button = $('loadSlow').querySelector('button');
+    say($('loadSlow').querySelector('p'), stalled ? '게임 파일이 오지 않고 있습니다. 인터넷 연결을 확인해 주세요.' : '게임 파일을 받고 있습니다.');
+    say(button, AGAIN);
+    button.classList[stalled ? 'remove' : 'add']('hidden');
+  }
+  var beat = setInterval(function () {
+    if (over) clearInterval(beat);
+    else if (!document.hidden && ++quiet === 40) slow(true);
+  }, 1000);
   function load(src, name, done) {
     var s = document.createElement('script');
     s.src = src;
     s.async = false;
-    s.onerror = function () {
-      if (reopenPage()) return;
-      fail(name + ' 파일을 불러오지 못했습니다. 저장소에 ' + name + ' 파일이 올라가 있는지 확인해 주세요.');
+    s.onload = function () {
+      if (over) return;
+      if (ends[name] && !K[ends[name]]) return trouble(name, s.src, '');
+      if (name === 'main.js') return void (over = true); // from here on the game looks after the loading screen
+      quiet = 0;
+      slow(false);
+      if (done) done();
     };
-    if (done) s.onload = done;
     document.body.appendChild(s);
   }
+  slow(false);
   load('manifest.js?t=' + Date.now(), 'manifest.js', function () {
-    var K = window.KO || {};
-    if (!K.SurfaceFiles) return fail('manifest.js 내용이 올바르지 않습니다. 같은 판의 manifest.js로 다시 올려 주세요.');
-    var b = document.getElementById('buildNo');
+    var b = $('buildNo');
     if (b) b.textContent = K.BUILD || '';
     var v = encodeURIComponent(K.BUILD || String(Date.now()));
     var files = ['core.js', 'globe.js'];

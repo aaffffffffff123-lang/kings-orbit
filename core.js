@@ -704,7 +704,31 @@ outColor=vec4(environment,1.);}`;
   const postFrag = `#version 300 es
 precision highp float;in vec2 uv;out vec4 outColor;uniform sampler2D uTex;uniform vec2 uPixel;uniform float uTime,uGlow,uImpact;
 void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for(int x=-1;x<=1;x++){for(int y=-1;y<=1;y++){vec3 q=texture(uTex,p+vec2(x,y)*uPixel*5.).rgb;b+=max(q-.68,0.)/(1.+float(x*x+y*y));}}}c+=b*.15*uGlow;float vignette=1.-.22*pow(length(uv-.5)*1.25,2.);c*=vignette;c=mix(c,c*vec3(1.12,.83,.62),uImpact*.25);c=vec3(1.)-exp(-c*1.12);c=pow(c,vec3(.85));float grain=fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.9898,78.233)))*43758.5453);c+=(grain-.5)/230.;outColor=vec4(c,1.);}`;
-  function makeProgram(gl, vs, fs) {
+  // A failure told in a sentence the player can act on. What the browser or driver said goes in detail.
+  class GraphicsError extends Error {
+    constructor(message, detail = '') {
+      super(message);
+      this.name = 'GraphicsError';
+      this.detail = String(detail || '');
+    }
+  }
+  // The scene is drawn into our own buffers and copied to the page once a frame. The page's canvas needs no depth buffer
+  // and no kept copy of the last frame, and on small devices that memory is missed.
+  function openContext(canvas) {
+    let reason = '';
+    const note = e => { reason = e.statusMessage || reason; };
+    const wish = { antialias: false, alpha: false, depth: false };
+    canvas.addEventListener('webglcontextcreationerror', note);
+    const gl = canvas.getContext('webgl2', { ...wish, powerPreference: 'high-performance' }) || canvas.getContext('webgl2', wish);
+    canvas.removeEventListener('webglcontextcreationerror', note);
+    if (gl) return gl;
+    throw new GraphicsError(typeof WebGL2RenderingContext === 'undefined'
+      ? '브라우저가 오래되어 게임을 열 수 없습니다. 브라우저를 업데이트하거나 다른 브라우저로 열어 주세요.'
+      : '3D 화면(WebGL 2)을 켤 수 없습니다. 브라우저를 완전히 닫았다가 다시 열어 주세요. 그래도 안 되면 다른 브라우저로 열어 주세요.', reason);
+  }
+  // Compiling runs on the GPU's side. Asking how it went makes this thread wait for it, and a page that waits cannot show a
+  // message. So the work is only ordered here; Engine.prepare asks once the answer is there.
+  function orderProgram(gl, vs, fs) {
     const prog = gl.createProgram();
     for (const [type, src] of [
       [gl.VERTEX_SHADER, vs],
@@ -713,21 +737,24 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       const s = gl.createShader(type);
       gl.shaderSource(s, src);
       gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
-        throw new Error(
-          gl.getShaderInfoLog(s) +
-            '\n' +
-            src
-              .split('\n')
-              .map((v, i) => i + 1 + ': ' + v)
-              .join('\n'),
-        );
       gl.attachShader(prog, s);
-      gl.deleteShader(s);
     }
     gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
     return prog;
+  }
+  function checkProgram(gl, prog) {
+    const shaders = gl.getAttachedShaders(prog) || [];
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      const failed = shaders.find(s => !gl.getShaderParameter(s, gl.COMPILE_STATUS));
+      const log = (failed ? gl.getShaderInfoLog(failed) : gl.getProgramInfoLog(prog)) || '';
+      if (failed) console.error(log + '\n' + (gl.getShaderSource(failed) || '').split('\n').map((v, i) => i + 1 + ': ' + v).join('\n'));
+      throw new GraphicsError('이 기기에서 3D 화면을 만들지 못했습니다. 브라우저를 업데이트하거나 다른 브라우저로 열어 주세요.', log);
+    }
+    for (const s of shaders) {
+      gl.detachShader(prog, s);
+      gl.deleteShader(s);
+    }
+    gl.getUniformLocation(prog, 'uTime'); // the first question about a program fetches the answers to all of them
   }
   function geomBox() {
     let p = [],
@@ -925,26 +952,18 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     }
   }
   class Engine {
-    constructor(canvas, quality = 'balanced') {
+    constructor(canvas, quality = 'balanced', auto = false) {
       this.canvas = canvas;
-      const gl = canvas.getContext('webgl2', {
-        antialias: false,
-        alpha: false,
-        powerPreference: 'high-performance',
-        preserveDrawingBuffer: true,
-      });
-      if (!gl) throw new Error('WebGL 2를 사용할 수 없습니다. Chrome 또는 Samsung Internet에서 다시 열어 주세요.');
-      this.gl = gl;
-      this.main = makeProgram(gl, vertex, fragment);
-      this.sky = makeProgram(gl, fullscreen, skyFrag);
-      this.post = makeProgram(gl, fullscreen, postFrag);
+      const gl = (this.gl = openContext(canvas));
+      this.maxSize = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 2048);
+      this.locations = new Map();
+      this.orderPrograms();
       this.geometries = {};
       this.sources = {};
       this.gen = 0;
       this.frameId = 0;
-      this.locations = new Map();
       // Effective quality belongs to this session. Only an explicit choice changes the save.
-      this.quality = quality;
+      this.quality = auto && quality === 'balanced' && this.weakDevice() ? 'low' : quality;
       this.resolutionScale = 1;
       this.camera = { p: [0, 2, 0], yaw: 0, pitch: 0, roll: 0, fov: 73 };
       this.vp = M.id();
@@ -987,13 +1006,68 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.addGeometry('feather', geomSphere(8, 5));
       this.addGeometry('frustum', geomCylinder(16, 0.55));
       this.addGeometry('haloRing', geomTorus(0.72, 0.07, 14, 3));
+      this.fsVao = gl.createVertexArray();
+    }
+    // As far as the browser tells. Safari keeps the memory to itself and reports 4 cores for every iPhone, so cores alone
+    // prove nothing; there the speed of the first seconds decides (Game.pace).
+    weakDevice() {
+      const memory = navigator.deviceMemory || 0,
+        cores = navigator.hardwareConcurrency || 8;
+      return (memory > 0 && (memory <= 2 || (memory <= 4 && cores <= 4))) || this.maxSize <= 4096;
+    }
+    orderPrograms() {
+      const gl = this.gl;
+      this.ready = this.linked = false;
       this.targetsReady = false;
       this.fbo = this.texture = this.depth = null;
-      this.fsVao = gl.createVertexArray();
-      this.resize();
+      this.locations.clear();
+      this.main = orderProgram(gl, vertex, fragment);
+      this.sky = orderProgram(gl, fullscreen, skyFrag);
+      this.post = orderProgram(gl, fullscreen, postFrag);
+      this.compiler = gl.getExtension('KHR_parallel_shader_compile');
+      this.ordered = this.mark();
+    }
+    // A mark in the GPU's queue, and whether the GPU has come that far. Neither one waits. Ask once a frame: frames that keep
+    // coming for five seconds mean the GPU is not stuck, whatever its driver says about the mark.
+    mark() {
+      const gl = this.gl,
+        sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      return { sync, asked: 0 };
+    }
+    reached(mark) {
+      const gl = this.gl;
+      if (mark.sync && gl.getSyncParameter(mark.sync, gl.SYNC_STATUS) !== gl.SIGNALED && ++mark.asked < 300) return false;
+      gl.deleteSync(mark.sync);
+      return true;
+    }
+    // True once there is something to draw with. Called every frame until then: first the programs, then the buffers.
+    prepare() {
+      if (this.ready) return true;
+      const gl = this.gl,
+        programs = [this.main, this.sky, this.post];
+      if (gl.isContextLost()) return false;
+      if (this.compiler && !this.linked && !programs.every(p => gl.getProgramParameter(p, this.compiler.COMPLETION_STATUS_KHR))) return false;
+      if (!this.reached(this.ordered)) return false;
+      try {
+        if (!this.linked) {
+          for (const p of programs) checkProgram(gl, p);
+          this.linked = true;
+        } else this.ready = this.checkTargets();
+        if (!this.ready) {
+          this.measure();
+          this.orderTargets();
+          this.ordered = this.mark();
+          return false;
+        }
+      } catch (e) {
+        if (gl.isContextLost()) return false;
+        throw e;
+      }
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.disable(gl.CULL_FACE);
+      return true;
     }
     loc(p, n) {
       const key = p === this.main ? 'm' : p === this.sky ? 's' : 'p';
@@ -1061,38 +1135,52 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       for (let b of [g.vb, g.ib, g.inst]) gl.deleteBuffer(b);
       delete this.geometries[name];
     }
-    resize() {
-      const gl = this.gl;
+    // How large the picture should be now. True if it already is.
+    measure() {
       const cap = this.quality === 'low' ? 0.8 : this.quality === 'high' ? 1.5 : 1;
-      const d = Math.min(devicePixelRatio || 1, cap) * this.resolutionScale;
-      const w = Math.max(2, Math.round(innerWidth * d)),
-        h = Math.max(2, Math.round(innerHeight * d));
-      if (this.targetsReady && this.canvas.width === w && this.canvas.height === h) return;
-      this.targetsReady = false;
-      try {
-        this.allocateTargets(w, h);
-        this.targetsReady = true;
-      } catch (error) {
-        if (gl.isContextLost()) throw error;
-        // Release both attachments before retrying. A failed allocation may leave old storage in place.
-        gl.deleteFramebuffer(this.fbo);
-        gl.deleteTexture(this.texture);
-        gl.deleteRenderbuffer(this.depth);
-        this.fbo = this.texture = this.depth = null;
-        if (this.quality === 'low') throw new Error('렌더링 버퍼를 만들지 못했습니다.', { cause: error });
-        console.warn('Retrying with low graphics quality.', error);
-        this.quality = 'low';
-        this.resize();
-      }
+      const d = Math.min(Math.min(devicePixelRatio || 1, cap) * this.resolutionScale, this.maxSize / Math.max(innerWidth, innerHeight, 1));
+      this.width = Math.max(2, Math.round(innerWidth * d));
+      this.height = Math.max(2, Math.round(innerHeight * d));
+      return this.targetsReady && this.canvas.width === this.width && this.canvas.height === this.height;
     }
-    allocateTargets(w, h) {
+    resize() {
+      if (!this.ready || this.measure()) return;
+      this.orderTargets();
+      if (!this.checkTargets()) this.resize();
+    }
+    // False: the GPU could not give us the buffers. The quality is low now, for another try.
+    checkTargets() {
       const gl = this.gl;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER),
+        error = gl.getError();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      // Short of memory, a browser may also hand out a smaller canvas than asked for.
+      this.targetsReady = error !== gl.OUT_OF_MEMORY && status === gl.FRAMEBUFFER_COMPLETE &&
+        gl.drawingBufferWidth >= this.width && gl.drawingBufferHeight >= this.height;
+      if (this.targetsReady) return true;
+      const said = `${this.width}×${this.height} / framebuffer ${status} / error ${error}`;
+      // Release both attachments before retrying. A failed allocation may leave old storage in place.
+      gl.deleteFramebuffer(this.fbo);
+      gl.deleteTexture(this.texture);
+      gl.deleteRenderbuffer(this.depth);
+      this.fbo = this.texture = this.depth = null;
+      if (this.quality === 'low' || gl.isContextLost())
+        throw new GraphicsError('그래픽 메모리가 모자라 3D 화면을 만들지 못했습니다. 다른 앱과 탭을 닫고 다시 시도해 주세요.', said);
+      console.warn('Retrying with low graphics quality.', said);
+      this.quality = 'low';
+      return false;
+    }
+    orderTargets() {
+      const gl = this.gl,
+        w = this.width,
+        h = this.height;
+      this.targetsReady = false;
       this.canvas.width = w;
       this.canvas.height = h;
       this.fbo ??= gl.createFramebuffer();
       this.texture ??= gl.createTexture();
       this.depth ??= gl.createRenderbuffer();
-      if (!this.fbo || !this.texture || !this.depth) throw new Error('렌더링 버퍼를 만들지 못했습니다.');
       gl.bindTexture(gl.TEXTURE_2D, this.texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -1104,12 +1192,10 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth);
-      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      if (gl.getError() === gl.OUT_OF_MEMORY || status !== gl.FRAMEBUFFER_COMPLETE)
-        throw new Error('렌더링 버퍼를 만들지 못했습니다.');
     }
     render(root, time, overlay = null) {
+      if (!this.prepare()) return;
       const gl = this.gl,
         c = this.camera,
         w = this.canvas.width,
@@ -1471,23 +1557,13 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     }
     // After the browser drops the GPU context (phones in the background), rebuild everything.
     restore() {
-      const gl = this.gl;
       this.gen++;
-      this.locations.clear();
-      this.main = makeProgram(gl, vertex, fragment);
-      this.sky = makeProgram(gl, fullscreen, skyFrag);
-      this.post = makeProgram(gl, fullscreen, postFrag);
+      this.orderPrograms();
       const sources = this.sources;
       this.geometries = {};
       this.sources = {};
       for (const [name, g] of Object.entries(sources)) this.addGeometry(name, g);
-      this.targetsReady = false;
-      this.fbo = this.texture = this.depth = null;
-      this.fsVao = gl.createVertexArray();
-      this.resize();
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthFunc(gl.LEQUAL);
-      gl.disable(gl.CULL_FACE);
+      this.fsVao = this.gl.createVertexArray();
     }
     dispose() {
       for (const n of Object.keys(this.geometries)) this.removeGeometry(n);
@@ -1501,6 +1577,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
   }
   K.Node = Node;
   K.Engine = Engine;
+  K.GraphicsError = GraphicsError;
   K.applySkyPalette = (engine, env = {}) => {
     engine.skyTop = (env.skyTop || [0.1, 0.36, 0.47]).slice();
     engine.skyHorizon = (env.skyHorizon || [0.69, 0.82, 0.73]).slice();
@@ -4216,6 +4293,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         };
       if (x.settings) {
         d.settings.quality = ['low', 'balanced', 'high'].includes(x.settings.quality) ? x.settings.quality : 'balanced';
+        if (x.settings.qualityPicked === true) d.settings.qualityPicked = true;
         for (const [k, min, max] of [
           ['volume', 0, 1],
           ['sensitivity', 0.3, 2],
@@ -4432,7 +4510,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         }
         if (!r || r.game !== 'kings-orbit' || r.protocol !== 1)
           throw new CloudError('SETUP', '기존 서버에 FIRST CONTACTS 저장 기능을 먼저 추가해야 합니다.');
-        if (!r.ok) throw new CloudError(r.code || 'SERVER', r.message || '서버 저장을 확인하지 못했습니다.', r.record);
+        if (!r.ok)
+          throw new CloudError(r.code || 'SERVER', r.message || '서버 저장을 확인하지 못했습니다.',
+            r.record && this.validSave({ ...r.record, rev: Number(r.record.rev) }));
         return r;
       } catch (e) {
         if (e instanceof CloudError) throw e;
@@ -4474,11 +4554,18 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     credentials() {
       return { name: this.meta.name, proof: this.meta.proof };
     }
-    validRecord(r) {
-      if (!r || !Number.isSafeInteger(r.rev) || r.rev < 1 || typeof r.name !== 'string' || !r.save)
+    validSave(r) {
+      try {
+        if (!Number.isSafeInteger(r.rev) || r.rev < 1) throw new Error('rev');
+        this.save.validate(r.save);
+      } catch {
         throw new CloudError('DATA', '서버 응답 형식이 다릅니다. 기존 기록을 유지합니다.');
-      this.save.validate(r.save);
+      }
       return r;
+    }
+    validRecord(r) {
+      if (typeof r?.name !== 'string') throw new CloudError('DATA', '서버 응답 형식이 다릅니다. 기존 기록을 유지합니다.');
+      return this.validSave(r);
     }
     // Account changes wait for old asynchronous work. A late old login must never
     // restore one player's save into another player's newly selected identity.
@@ -4521,6 +4608,12 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         else throw e;
       }
       this.validRecord(r);
+      // The name goes on the screen. One that could never have been registered is not taken from the server.
+      try {
+        if (this.name(r.name) !== r.name) r.name = name;
+      } catch {
+        r.name = name;
+      }
       const id = idKey(r.name);
       let old = null;
       try {
@@ -4799,6 +4892,20 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
 (function (K) {
   'use strict';
   const $ = id => document.getElementById(id);
+  // The stop screen is filled here only. Our own sentences are shown as they are. Anything else, a driver's log or a browser's
+  // error, becomes one small line under a plain sentence: it once ran to 600 lines and pushed the button off the screen.
+  K.showFatal = (err, { heading = '항해를 시작하지 못했습니다.', plain = '게임을 시작하다 오류가 났습니다. 다시 시도해 주세요.' } = {}) => {
+    const panel = $('fatal'),
+      said = String(err?.message || err || ''),
+      ours = /[가-힣]/.test(said),
+      detail = [err?.detail, ours ? '' : said, err?.cause?.message].map(t => String(t || '').trim()).find(t => t && !/[가-힣]/.test(t)) || '';
+    GameLocale.setText(panel.querySelector('h2'), heading);
+    GameLocale.setText($('fatalText'), ours ? said : plain);
+    if ($('fatalDetail')) $('fatalDetail').textContent = detail.split('\n')[0].slice(0, 140);
+    panel.querySelector('.panelActions').classList.remove('hidden');
+    panel.classList.remove('hidden');
+    $('loading').classList.add('hidden');
+  };
   class UI {
     constructor(game) {
       this.game = game;
@@ -4852,6 +4959,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         this.backdropPress = e.target === wrap ? e.pointerId : null;
       });
       wrap.addEventListener('pointercancel', () => { this.backdropPress = null; });
+      $('fatal').querySelector('button').onclick = () => (game.reopen ? game.reopen() : location.reload());
       wrap.addEventListener('click', e => {
         if (e.target === wrap && this.backdropPress != null &&
             (e.pointerId == null || e.pointerId === this.backdropPress)) this.close();
@@ -5130,6 +5238,18 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         setTimeout(() => $('loading').classList.add('hidden'), 850);
       }
     }
+    // The line under the loading bar. CSS brings it in after eight seconds, so a quick start never shows it.
+    slowStart(retry) {
+      const line = $('loadSlow'),
+        button = line?.querySelector('button');
+      if (!line) return; // an older cached title page
+      GameLocale.setText(line.querySelector('p'), retry
+        ? '화면이 열리지 않고 있습니다. 다른 앱과 탭을 닫고 다시 시작해 보세요.'
+        : '3D 화면을 준비하고 있습니다. 기기에 따라 1분쯤 걸릴 수 있습니다.');
+      GameLocale.setText(button, this.game.engine.quality === 'low' ? '다시 시도 ↗' : '저사양으로 다시 시작 ↗');
+      button.classList.toggle('hidden', !retry);
+      button.onclick = () => this.game.reopen(true);
+    }
     open(html) {
       this.game.interior.leaveTable();
       const g = this.game;
@@ -5175,6 +5295,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           g.engine.resolutionScale = 1;
           if (g.resizeGraphics() && g.engine.quality === requested) {
             s.quality = requested;
+            s.qualityPicked = true; // from now on the game does not lower it by guessing
+            g.trialDone?.(true);
             g.persist();
           }
         }
@@ -5343,6 +5465,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.waitingForGraphics = true;
       GameLocale.setText(panel.querySelector('h2'), '게임 화면을 복구하는 중입니다.');
       GameLocale.setText($('fatalText'), retry ? '계속 기다리거나 마지막 저장 지점부터 다시 시작할 수 있습니다.' : '');
+      if ($('fatalDetail')) $('fatalDetail').textContent = '';
       panel.querySelector('.panelActions').classList.toggle('hidden', !retry);
       panel.classList.remove('hidden');
     }
@@ -5362,9 +5485,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         this.game.input.clear();
         this.game.input.enabled = false;
       } catch {}
-      GameLocale.setText($('fatalText'), String(err?.message || err));
-      $('fatal').classList.remove('hidden');
-      $('loading').classList.add('hidden');
+      K.showFatal(err, this.game.started ? { heading: '게임이 멈췄습니다.', plain: '마지막 저장 지점부터 다시 시작할 수 있습니다.' } : {});
     }
   }
   K.UI = UI;
@@ -5501,9 +5622,10 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       const c = this.cloud,
         r = c.conflict;
       if (!r) return this.open();
+      const theirs = this.game.save.validate(r.save);
       this.game.persist();
       this.game.ui.open(
-        `<div class="eyebrow">SAVE CONFLICT / NOTHING OVERWRITTEN</div><h2>두 항해 기록이 있습니다.</h2><p class="text">다른 기기에서도 진행한 기록이 있어 자동 덮어쓰기를 멈췄습니다. 사용할 기록을 직접 선택하세요.</p><div class="panelRow"><span>이 기기</span><span>트로피 ${this.game.save.data.trophies.length} · 방문 ${this.game.save.data.visited.length}</span></div><div class="panelRow"><span>서버 기록 · 버전 ${r.rev}</span><span>트로피 ${r.save.trophies.length} · 방문 ${r.save.visited.length}</span></div><p class="cloudError" id="cloudError" role="status"></p><div class="panelActions"><button id="useServer" class="primary">서버 기록 사용</button><button id="useLocal" class="secondary danger">이 기기로 덮어쓰기</button></div><div class="panelActions slim"><button id="conflictExport" class="ghost">먼저 기기 기록 내보내기</button><button id="conflictClose" class="ghost">나중에 선택</button></div><p class="finePrint">기기 기록은 선택 직전 별도 로컬 백업에도 보관합니다. 브라우저 데이터 삭제에 대비하려면 먼저 파일로 내보내세요.</p>`,
+        `<div class="eyebrow">SAVE CONFLICT / NOTHING OVERWRITTEN</div><h2>두 항해 기록이 있습니다.</h2><p class="text">다른 기기에서도 진행한 기록이 있어 자동 덮어쓰기를 멈췄습니다. 사용할 기록을 직접 선택하세요.</p><div class="panelRow"><span>이 기기</span><span>트로피 ${this.game.save.data.trophies.length} · 방문 ${this.game.save.data.visited.length}</span></div><div class="panelRow"><span>서버 기록 · 버전 ${r.rev}</span><span>트로피 ${theirs.trophies.length} · 방문 ${theirs.visited.length}</span></div><p class="cloudError" id="cloudError" role="status"></p><div class="panelActions"><button id="useServer" class="primary">서버 기록 사용</button><button id="useLocal" class="secondary danger">이 기기로 덮어쓰기</button></div><div class="panelActions slim"><button id="conflictExport" class="ghost">먼저 기기 기록 내보내기</button><button id="conflictClose" class="ghost">나중에 선택</button></div><p class="finePrint">기기 기록은 선택 직전 별도 로컬 백업에도 보관합니다. 브라우저 데이터 삭제에 대비하려면 먼저 파일로 내보내세요.</p>`,
       );
       $('useServer').onclick = () =>
         this.action(
@@ -5759,6 +5881,15 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       ui.close();
     };
     list();
+    // A phone that restarts its GPU in the background wipes what was drawn on this canvas.
+    document.removeEventListener('visibilitychange', this.redrawAtlas);
+    document.addEventListener('visibilitychange', (this.redrawAtlas = () => {
+      if (!chart.isConnected) document.removeEventListener('visibilitychange', this.redrawAtlas);
+      else if (!document.hidden) {
+        draw();
+        setTimeout(draw, 600); // the wipe can come just after the return
+      }
+    }));
     if (focusId) $('atlasSky').scrollIntoView({ block: 'nearest' });
   };
 })((window.KO ||= {}));

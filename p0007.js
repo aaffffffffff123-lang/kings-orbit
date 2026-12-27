@@ -103,7 +103,7 @@
   }
   K.Living.eyeRecord = (save, trophy) => {
     const cls = trophy.id.slice((ID + '-eye-').length);
-    return trophy.id.startsWith(ID + '-eye-') && Object.hasOwn(eyeSizes, cls) ? sampleRecord(save, cls) : null;
+    return trophy.id.startsWith(ID + '-eye-') && Object.prototype.hasOwnProperty.call(eyeSizes, cls) ? sampleRecord(save, cls) : null;
   };
   function eyeModel(root, game, interior, color = MAIN_IRIS, scale = 1) {
     const g = group(root, [0, 0.55, 0]),

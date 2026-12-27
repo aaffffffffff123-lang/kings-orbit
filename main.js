@@ -1,7 +1,28 @@
 /* FIRST CONTACTS — application lifecycle and actual playable loop. */
 (function (K) {
   'use strict';
+  if (K.Reopening) return; // index.html is about to load the page again
   const M = K.M;
+  /* A note that survives a frozen or killed tab. It is written before something heavy (the first picture, a landing) and
+   * erased once frames have been coming for a while. Still there at the next start, it means the last one got stuck, and
+   * this one goes easy on the GPU. { open: when the unfinished one began, light: when trouble was last seen } */
+  const TRIAL = 'kings-orbit-trial-v1',
+    DAY = 86400000;
+  const trial = {
+    read() {
+      try {
+        return JSON.parse(localStorage.getItem(TRIAL)) || {};
+      } catch {
+        return {};
+      }
+    },
+    write(note) {
+      try {
+        if (note.open || note.light) localStorage.setItem(TRIAL, JSON.stringify(note));
+        else localStorage.removeItem(TRIAL);
+      } catch {}
+    },
+  };
   class Game {
     constructor() {
       this.started = false;
@@ -16,7 +37,11 @@
       this.currentInteract = null;
       this.save = new K.SaveManager();
       this.settings = this.save.data.settings;
-      this.engine = new K.Engine(document.getElementById('world'), this.settings.quality);
+      const last = trial.read();
+      this.gotStuck = Date.now() - last.open < DAY;
+      this.light = this.gotStuck ? Date.now() : Date.now() - last.light < 30 * DAY ? last.light : 0;
+      this.trialBegin();
+      this.engine = new K.Engine(document.getElementById('world'), this.light ? 'low' : this.settings.quality, !this.settings.qualityPicked);
       this.input = new K.Input(this.engine.canvas);
       this.input.sensitivity = this.settings.sensitivity;
       this.audio = new K.AudioSystem();
@@ -39,56 +64,150 @@
       // Phones drop the GPU context in the background. Wait for it to come back and rebuild, instead of failing.
       this.contextLost = false;
       this.graphicsFailed = false;
+      this.drawn = false; // a picture has really come out since the graphics last (re)started
+      this.everDrawn = false;
+      this.firstPicture = null;
+      this.shownAt = -Infinity;
+      this.losses = [];
       this.engine.canvas.addEventListener('webglcontextlost', e => {
         e.preventDefault();
         if (this.contextLost || this.graphicsFailed) return;
         this.contextLost = true;
+        this.drawn = false;
+        this.firstPicture = null;
         this.input.clear();
         this.audio.hold(true);
         document.exitPointerLock?.();
+        this.countLoss();
         this.watchGraphics();
       });
       this.engine.canvas.addEventListener('webglcontextrestored', () => {
         if (!this.contextLost || this.graphicsFailed) return;
         try {
           this.engine.restore();
+          // The notice stays until the new picture is there: see graphicsReady.
           this.contextLost = false;
-          this.watchGraphics();
           this.input.clear();
           this.last = performance.now();
           this.syncQuality();
-          if (!this.paused && !document.hidden) this.audio.hold(false);
         } catch (e) {
           this.failGraphics(new Error('그래픽 연결이 중단되었습니다. 다른 탭을 닫은 뒤 다시 시도해 주세요. 저장된 트로피는 유지됩니다.', { cause: e }));
         }
       });
       // Time spent in a background tab does not count against the recovery window.
       document.addEventListener('visibilitychange', () => {
-        if (this.contextLost) this.watchGraphics();
+        if (!this.drawn && (this.contextLost || this.everDrawn)) this.watchGraphics();
+        // A tab closed from the background says nothing about the device.
+        if (this.trialFrames) trial.write({ open: document.hidden && this.stuck < 8 ? 0 : this.trialAt, light: this.light });
         if (document.hidden) this.audio.hold(true);
-        else if (this.resizeGraphics() && !this.paused) this.audio.hold(false);
+        else {
+          this.shownAt = performance.now();
+          if (this.resizeGraphics() && this.drawn && !this.paused) this.audio.hold(false);
+        }
       });
       window.addEventListener('resize', () => this.resizeGraphics());
-      window.addEventListener('pagehide', () => this.persist());
+      window.addEventListener('pagehide', () => {
+        if (this.stuck < 8) this.trialDone(); // left on their own, not because it froze
+        this.persist();
+      });
       window.addEventListener('beforeunload', () => this.persist());
       this.debugMode = new URLSearchParams(location.search).has('debug');
       this.frameTimes = [];
       this.fps = 0;
-      this.qualityTimer = 0;
+      this.pacing = { time: 0, frames: 0, round: 0, slow: 0, long: false };
       this.setEnvironment();
       this.ui.updateStartLabel();
       if (this.debugMode) this.setupDebug();
-      this.ui.loading(true);
+      // A stuck GPU raises no error. It only stops sending frames, so count the seconds without one on a separate timer.
+      this.frames = this.framesSeen = this.stuck = 0;
+      this.heartbeat = setInterval(() => this.beat(), 1000);
+      this.ui.slowStart?.(false);
       requestAnimationFrame(t => this.frame(t));
+    }
+    beat() {
+      if (document.hidden || this.graphicsFailed || this.stopped) return;
+      if (this.frames !== this.framesSeen) {
+        this.framesSeen = this.frames;
+        this.stuck = 0;
+        return;
+      }
+      this.stuck++;
+      if (!this.everDrawn) {
+        if (this.stuck === 25) this.ui.slowStart?.(true);
+      } else if (this.stuck === 10) {
+        document.exitPointerLock?.(); // the mouse must come free to press the button
+        this.ui.showGraphicsWait(true);
+      }
+    }
+    // Nothing here waits for the GPU. However long it takes, the page stays alive and its notices and buttons work.
+    graphicsReady() {
+      if (this.contextLost || this.graphicsFailed) return false;
+      try {
+        if (this.engine.prepare?.() === false) return false;
+      } catch (e) {
+        this.failGraphics(e);
+        return false;
+      }
+      if (!this.resizeGraphics()) return false;
+      if (this.drawn || !this.firstPicture) return true;
+      // One picture has been sent off. The next has to wait until the GPU has really finished it.
+      if (this.engine.reached?.(this.firstPicture) === false) return false;
+      this.firstPicture = null;
+      this.drawn = true;
+      this.watchGraphics();
+      if (!this.paused && !document.hidden) this.audio.hold(false);
+      this.ui.redrawAtlas?.();
+      if (!this.everDrawn) {
+        this.everDrawn = true;
+        this.ui.loading(true);
+        if (this.gotStuck)
+          this.ui.toast('저사양으로 시작했습니다.', '지난번에 화면이 멈춰 화면 품질을 낮췄습니다. 설정에서 바꿀 수 있습니다.', 9);
+      }
+      return true;
     }
     watchGraphics() {
       clearTimeout(this.graphicsNotice);
       clearTimeout(this.graphicsRetry);
       this.ui.hideGraphicsWait();
-      if (!this.contextLost || this.graphicsFailed || document.hidden) return;
+      if (this.drawn || this.graphicsFailed || document.hidden) return;
       // The game loop is suspended, so use real timers and keep listening even after offering a retry.
       this.graphicsNotice = setTimeout(() => this.ui.showGraphicsWait(false), 1500);
       this.graphicsRetry = setTimeout(() => this.ui.showGraphicsWait(true), 8000);
+    }
+    // Leaving the app drops the context too, and that says nothing about the device. Losing it in plain view, before the first
+    // picture or twice in a minute, means it is short of graphics memory.
+    countLoss() {
+      const now = performance.now();
+      if (document.hidden || now - this.shownAt < 3000) return;
+      this.losses = this.losses.filter(t => now - t < 60000).concat(now);
+      if (this.everDrawn && this.losses.length < 2) return;
+      this.light = Date.now();
+      trial.write({ open: this.trialFrames ? this.light : 0, light: this.light });
+      this.lighten();
+    }
+    lighten() {
+      this.engine.quality = 'low';
+      this.engine.resolutionScale = 1;
+      this.syncQuality();
+    }
+    trialBegin() {
+      this.trialFrames = 90;
+      this.trialAt = Date.now();
+      trial.write({ open: this.trialAt, light: this.light });
+    }
+    trialDone(forget) {
+      if (forget) this.light = 0;
+      else if (!this.trialFrames) return;
+      this.trialFrames = 0;
+      trial.write({ light: this.light });
+    }
+    // The buttons of the stop screen and of the loading screen. If the graphics were too heavy, the next start is a light one.
+    reopen(stuck = this.ui.waitingForGraphics || (this.graphicsFailed && this.engine.quality === 'low')) {
+      this.stuck = 0;
+      this.light = stuck ? Date.now() : this.light;
+      this.trialFrames = 0;
+      trial.write({ open: stuck ? this.light : 0, light: this.light });
+      location.reload();
     }
     failGraphics(error) {
       this.graphicsFailed = true;
@@ -261,6 +380,7 @@
           '구름 위의 모선에서 출격 · 지표로 강하',
           async () => {
             const Planet = await K.loadPlanet(id);
+            this.trialBegin(); // the heaviest moment after the first picture
             this.activePlanetId = id;
             this.planet = new Planet(this, def);
             if (this.universe.landingTarget === id) this.planet.useSettlementApproach?.();
@@ -359,9 +479,13 @@
     frame(now) {
       const raw = Math.max(0, (now - this.last) / 1000);
       this.last = now;
-      if (!this.resizeGraphics()) {
+      if (!this.graphicsReady()) {
         if (!this.graphicsFailed) requestAnimationFrame(t => this.frame(t));
         return;
+      }
+      if (this.stuck && this.drawn) {
+        if (this.stuck >= 10) this.ui.hideGraphicsWait();
+        this.stuck = 0;
       }
       let dt = Math.min(raw, 0.04);
       this.time += dt;
@@ -424,6 +548,11 @@
               ? this.space.cockpit
               : null;
         this.engine.render(root, this.time, overlay);
+        if (this.drawn) {
+          this.frames++;
+          if (this.trialFrames > 1) this.trialFrames--;
+          else this.trialDone();
+        } else this.firstPicture = this.engine.mark?.() || {};
         this.ui.update();
         if (this.started && !this.paused) this.labels();
         this.input.end();
@@ -435,25 +564,44 @@
         this.frameTimes.push(raw);
         if (this.frameTimes.length > 60) this.frameTimes.shift();
         this.fps = 1 / (this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length || 0.016);
-        this.qualityTimer += raw;
-        if (this.qualityTimer > 4 && !this.paused && !this.busy) {
-          this.qualityTimer = 0;
-          if (this.engine.quality === 'balanced' && this.fps < 26 && this.engine.resolutionScale > 0.62) {
-            this.engine.resolutionScale = Math.max(0.62, this.engine.resolutionScale - 0.12);
-            this.resizeGraphics();
-          }
-        }
+        if (!this.paused && !this.busy) this.pace(raw);
         if (this.debugMode) this.debugOverlay();
       } catch (e) {
         console.error(e);
         if (!this.recover(e)) {
-          this.paused = true;
+          this.paused = this.stopped = true;
           this.audio.stop();
           this.ui.fatal(e);
           return;
         }
       }
       requestAnimationFrame(t => this.frame(t));
+    }
+    // Keep the picture moving. The resolution softens step by step. A device that crawls at the standard quality goes to low
+    // within the first seconds instead, unless the player picked that quality.
+    pace(raw) {
+      const p = this.pacing,
+        e = this.engine,
+        early = p.round < 3,
+        long = raw > 1;
+      if (long && !p.long) p.time = p.frames = 0; // back from another tab, or one heavy load
+      else p.time += raw, p.frames++;
+      p.long = long;
+      if (p.time < (early ? 1.5 : 4)) return;
+      const fps = p.frames / p.time;
+      p.time = p.frames = 0;
+      if (!p.round++) return; // the first round still pays for starting up
+      if (e.quality === 'balanced' && !this.settings.qualityPicked && fps < 18) {
+        if (++p.slow > 1) this.lighten();
+        return;
+      }
+      p.slow = 0;
+      if (early) return;
+      const floor = e.quality === 'low' ? 0.7 : 0.62;
+      if (e.quality !== 'high' && fps < 26 && e.resolutionScale > floor) {
+        e.resolutionScale = Math.max(floor, e.resolutionScale - 0.12);
+        this.resizeGraphics();
+      }
     }
     labels() {
       const root = document.getElementById('worldLabels');
@@ -579,19 +727,25 @@
     }
   }
   K.Game = Game;
+  let game = null;
   function fatal(e) {
     console.error(e);
+    trial.write({ light: trial.read().light }); // it failed, it did not freeze
+    if (K.showFatal) return K.showFatal(e);
+    // core.js itself is missing, and this title page is too old to have noticed.
     document.getElementById('loading')?.classList.add('hidden');
     document.getElementById('fatal')?.classList.remove('hidden');
     const text = document.getElementById('fatalText');
-    if (text) GameLocale.setText(text, String(e?.message || e));
+    if (text) GameLocale.setText(text, '게임 파일을 제대로 받지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.');
   }
-  window.addEventListener('unhandledrejection', e => fatal(e.reason));
-  // A file named in manifest.js failed to load (release layout): say which, do not start half a game.
-  if (K.LoadError) fatal(K.LoadError);
-  else
+  // Some phone browsers run scripts of their own in every page. Only a promise of ours, broken before the first picture, stops the game.
+  window.addEventListener('unhandledrejection', e => {
+    if (!game?.everDrawn && /\/(core|main|globe|eden|p\d+)\.js/.test(e.reason?.stack || '')) fatal(e.reason);
+  });
+  // A file named in manifest.js failed to load (release layout): index.html already says which. Do not start half a game.
+  if (!K.LoadError)
     try {
-      new Game();
+      game = new Game();
     } catch (e) {
       fatal(e);
     }

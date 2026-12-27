@@ -3,12 +3,12 @@
 // Older cached launchers still load this manifest before the ordered game scripts.
 if (!window.GameLocale) {
   const locale = document.createElement('script');
-  locale.src = 'game-i18n.js?v=0a8e21c086';
+  locale.src = 'game-i18n.js?v=1ad7770425';
   locale.async = false;
   document.head.appendChild(locale);
 }
 window.KO = Object.assign(window.KO || {}, {
-  BUILD: '0.6.13.1',
+  BUILD: '0.6.14.0',
   BUNDLED: false,
   SurfaceFiles: {
     eden: 'eden.js',
