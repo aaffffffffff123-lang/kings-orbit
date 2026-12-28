@@ -727,8 +727,25 @@ outColor=vec4(environment,1.);}`;
   // exposure, curve, saturation of the finished picture; a world may bring its own
   const LOOK = (K.LOOK = [1.12, 0.85, 1]);
   const postFrag = `#version 300 es
-precision highp float;in vec2 uv;out vec4 outColor;uniform sampler2D uTex;uniform vec2 uPixel;uniform float uTime,uGlow,uImpact;uniform vec3 uLook;
-void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for(int x=-1;x<=1;x++){for(int y=-1;y<=1;y++){vec3 q=texture(uTex,p+vec2(x,y)*uPixel*5.).rgb;b+=max(q-.68,0.)/(1.+float(x*x+y*y));}}}c+=b*.15*uGlow;float vignette=1.-.22*pow(length(uv-.5)*1.25,2.);c*=vignette;c=mix(c,c*vec3(1.12,.83,.62),uImpact*.25);c=vec3(1.)-exp(-c*uLook.x);c=pow(c,vec3(uLook.y));c=max(mix(vec3(dot(c,vec3(.299,.587,.114))),c,uLook.z),0.);float grain=fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.9898,78.233)))*43758.5453);c+=(grain-.5)/230.;outColor=vec4(c,1.);}`;
+precision highp float;in vec2 uv;out vec4 outColor;uniform sampler2D uTex;uniform vec2 uPixel;uniform float uTime,uGlow,uImpact,uSoft;uniform vec3 uLook;
+// Worlds drawn in lines ask for soft edges: along an edge the picture is averaged as the eye will see it (after FXAA).
+vec3 seen(vec2 p){return vec3(1.)-exp(-texture(uTex,p).rgb*uLook.x);}
+vec3 soften(vec2 p){vec3 l=vec3(.299,.587,.114),m=seen(p);
+ float a=dot(seen(p+vec2(-1.,-1.)*uPixel),l),b=dot(seen(p+vec2(1.,-1.)*uPixel),l),c=dot(seen(p+vec2(-1.,1.)*uPixel),l),d=dot(seen(p+vec2(1.,1.)*uPixel),l),e=dot(m,l);
+ float lo=min(e,min(min(a,b),min(c,d))),hi=max(e,max(max(a,b),max(c,d)));
+ if(hi-lo>.04){vec2 v=vec2(c+d-a-b,a+c-b-d);v=clamp(v/(min(abs(v.x),abs(v.y))+max((a+b+c+d)*.03,.008)),-8.,8.)*uPixel;
+  vec3 q=.5*(seen(p-v/6.)+seen(p+v/6.)),w=q*.5+.25*(seen(p-v*.5)+seen(p+v*.5));float k=dot(w,l);m=k<lo||k>hi?q:w;}
+ return -log(max(1.-m,.0005))/uLook.x;}
+// Such a world may also leave in alpha whose body a pixel shows (1 to 30) and how thick a line it wears (0 to 7, times 32).
+// Between two different bodies there is a line, even where one passes into the other.
+int whose(ivec2 q){return int(texelFetch(uTex,q,0).a*255.+.5);}
+bool other(int a,int me){a&=31;return a!=me&&a!=0&&a!=31;}
+float between(){ivec2 q=ivec2(gl_FragCoord.xy);int t=whose(q),me=t&31;if(me==0||me==31)return 0.;
+ float r=.5*float((t>>5)+1),k=0.;
+ for(int i=0;i<8;i++){vec2 d=vec2(cos(float(i)*.7854),sin(float(i)*.7854));
+  if(other(whose(q+ivec2(round(d*r))),me))return 1.;if(other(whose(q+ivec2(round(d*(r+1.)))),me))k=.5;}
+ return k;}
+void main(){vec2 p=uv;vec3 c=uSoft>.5?mix(soften(p),vec3(.024),between()):texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for(int x=-1;x<=1;x++){for(int y=-1;y<=1;y++){vec3 q=texture(uTex,p+vec2(x,y)*uPixel*5.).rgb;b+=max(q-.68,0.)/(1.+float(x*x+y*y));}}}c+=b*.15*uGlow;float vignette=1.-.22*pow(length(uv-.5)*1.25,2.);c*=vignette;c=mix(c,c*vec3(1.12,.83,.62),uImpact*.25);c=vec3(1.)-exp(-c*uLook.x);c=pow(c,vec3(uLook.y));c=max(mix(vec3(dot(c,vec3(.299,.587,.114))),c,uLook.z),0.);float grain=fract(sin(dot(gl_FragCoord.xy+uTime,vec2(12.9898,78.233)))*43758.5453);c+=(grain-.5)/230.;outColor=vec4(c,1.);}`;
   // A failure told in a sentence the player can act on. What the browser or driver said goes in detail.
   class GraphicsError extends Error {
     constructor(message, detail = '') {
@@ -1232,7 +1249,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     }
     // How large the picture should be now. True if it already is.
     measure() {
-      const cap = this.quality === 'low' ? 0.8 : this.quality === 'high' ? 1.5 : 1;
+      const cap = (this.quality === 'low' ? 0.8 : this.quality === 'high' ? 1.5 : 1) * (this.sharp || 1);
       const d = Math.min(Math.min(devicePixelRatio || 1, cap) * this.resolutionScale, this.maxSize / Math.max(innerWidth, innerHeight, 1));
       this.width = Math.max(2, Math.round(innerWidth * d));
       this.height = Math.max(2, Math.round(innerHeight * d));
@@ -1335,7 +1352,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         false,
         skyFrame ? M.mm(skyFrame, skyRotation) : skyRotation,
       );
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (!root?.ownSky) gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.DEPTH_TEST);
       this.drawRoot(root, time, this.surface > 0.5 && this.quality !== 'low' && !this.noShadows && !globe);
       if (overlay) {
@@ -1359,7 +1376,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       gl.uniform1i(this.loc(this.post, 'uTex'), 0);
       gl.uniform2f(this.loc(this.post, 'uPixel'), 1 / w, 1 / h);
       gl.uniform1f(this.loc(this.post, 'uTime'), time);
-      gl.uniform1f(this.loc(this.post, 'uGlow'), this.quality === 'low' ? 0 : 1);
+      gl.uniform1f(this.loc(this.post, 'uGlow'), this.quality === 'low' ? 0 : this.glow ?? 1);
+      gl.uniform1f(this.loc(this.post, 'uSoft'), this.soft || 0);
       gl.uniform1f(this.loc(this.post, 'uImpact'), this.impact);
       gl.uniform3fv(this.loc(this.post, 'uLook'), this.look || LOOK);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1431,7 +1449,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       const globe = root.globe;
       const groups = {},
         transparent = {},
-        shadowGroups = {};
+        shadowGroups = {},
+        painters = [];
       // what the camera cannot see is not drawn: a sphere round each shape against the six sides of the view
       const fr = this.frustum(),
         geos = this.geometries,
@@ -1441,6 +1460,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         lodOn = !this.noLod;
       const visit = n => {
         if (!n.visible) return;
+        if (n.paint) painters.push(n);
         if (n.geo) {
           const w = n.world,
             g = geos[n.geo],
@@ -1493,6 +1513,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         for (let c of n.children) visit(c);
       };
       visit(root);
+      // what a world draws with shaders of its own; it leaves the depth buffer to the rest
+      for (const n of painters) n.paint(this, time, n);
       gl.useProgram(this.main);
       gl.uniform1f(this.loc(this.main, 'uGlobeRadius'), globe?.radius || 0);
       if (globe) gl.uniformMatrix4fv(this.loc(this.main, 'uGlobeView'), false, globe.matrix);
@@ -1517,7 +1539,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         gl.uniform1f(this.loc(this.main, 'uShadowY'), this.shadowY || 0.048);
         if (trans) {
           gl.enable(gl.BLEND);
-          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
           gl.depthMask(false);
         } else {
           gl.disable(gl.BLEND);
@@ -2255,7 +2277,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       if (el !== this.canvas && [...this.contacts.values()].some(c => c.el === el)) return;
       // With a stick already down, a second flight control adds thrust and can steer the view.
       if (role === 'move' && this.movePointer !== null) role = 'aim';
-      const contact = { el, role, field, onRelease, x: e.clientX, y: e.clientY, dragged: false };
+      const contact = { el, role, field, onRelease, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, dragged: false };
       this.contacts.set(e.pointerId, contact);
       if (role === 'move' && this.movePointer === null) {
         this.movePointer = e.pointerId;
@@ -3885,6 +3907,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
   for (const [id, meta] of Object.entries(K.SurfaceMeta || {})) {
     const def = K.UniverseCatalog.byId[id];
     if (!def) continue;
+    const number = def.name;
     if (typeof meta.name === 'string') def.name = meta.name;
     if (typeof meta.description === 'string') def.surfaceDescription = meta.description;
     if (meta.living) {
@@ -3915,6 +3938,22 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       def.typeName = '테라포밍 세계';
       def.trueName = 'THAW';
     }
+    if (meta.gentle) {
+      // Nothing can be done to it but stroking what lives there: no missile, no cutter, no beam.
+      def.gentle = true;
+      def.shader = 1;
+      def.color = '#b3dbab';
+      def.air = '#bfe6fb';
+      def.trueName = '야옹';
+      def.number = number;
+      // What lives there cannot be made out from the bridge. Until somebody has been down it is one more world with a number.
+      const words = {
+        name: [number, meta.name],
+        typeName: ['분류 불명', '고양이 세계'],
+        surfaceDescription: [meta.glimpse, meta.description],
+      };
+      for (const k in words) Object.defineProperty(def, k, { configurable: true, enumerable: true, get: () => words[k][def.met?.() ? 1 : 0] });
+    }
     if (meta.heaven) {
       // A world that lights itself. Its people call it by the name of a city.
       def.heaven = true;
@@ -3930,6 +3969,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     constructor(save) {
       this.save = save;
       this.catalog = K.UniverseCatalog;
+      // Somebody has been down once the count of strokes is kept, be it none. Having been to the world that was there before does not count.
+      for (const p of this.catalog.planets)
+        if (p.gentle) p.met = () => (this.save.data.planetStates[p.id]?.destroyed || []).some(t => /^pet-[0-9a-z]{1,8}$/.test(t));
       this.revision = 0;
       this.restore();
     }
@@ -4044,8 +4086,9 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     get(id) {
       return this.catalog.byId[id] || null;
     }
+    // A gentle world takes no hits, not even those an older save remembers.
     hits(id) {
-      return this.states.get(id)?.hits || 0;
+      return this.get(id)?.gentle ? 0 : this.states.get(id)?.hits || 0;
     }
     destroyed(id) {
       return this.hits(id) >= 5 && !this.get(id)?.living;
@@ -4159,7 +4202,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       const def = this.get(id);
       if (!def) return 'none';
       if (def.hell) return 'anomaly';
-      if (def.living || def.thaw) return 'bio';
+      if (def.living || def.thaw || def.gentle) return 'bio';
       return this.inhabited(id) ? 'settled' : 'none';
     }
     // The newest generation of worlds this build carries. A sweep made before it has not seen the newer ones.
@@ -4254,6 +4297,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       return this.hits(id);
     }
     named(id) {
+      const def = this.get(id);
+      if (def?.gentle && !def.met()) return false; // whatever calls itself something down there has not been seen yet
       return this.scan(id) >= 5 || !!this.states.get(id)?.told;
     }
     displayName(id) {
@@ -4324,6 +4369,22 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           gone ? '그들은 이곳을 THAW라 불렀다' : '이주 기록 — 철수 완료',
         ];
       }
+      if (def.gentle && !def.met())
+        return [
+          `반경 ${n(def.radius)} km · 표면이 쉬지 않고 움직임`,
+          '대기 — 낮게 떨리는 소리',
+          '지표 — 하얀 점',
+          `도시 없음 · 하얀 점 ${n(K.SurfaceMeta[id].cats)}개`,
+          '하얀 점의 정체를 알 수 없음',
+        ];
+      if (def.gentle)
+        return [
+          `반경 ${n(def.radius)} km · 표면이 쉬지 않고 움직임`,
+          '대기 — 골골거리는 소리',
+          '지표 — 고양이',
+          `도시 없음 · 고양이 ${n(K.SurfaceMeta[id].cats)}마리`,
+          '그들은 스스로를 야옹이라 부른다',
+        ];
       if (def.heaven) {
         const dark = this.hasTrophy(id);
         return [
@@ -4360,7 +4421,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       ];
     }
     hit(id) {
-      if (!this.get(id) || this.destroyed(id)) return false;
+      if (!this.get(id) || this.destroyed(id) || this.get(id).gentle) return false;
       this.patch(id, { hits: Math.min(5, this.hits(id) + 1), seen: true });
       this.flush();
       this.save.write('checkpoint');
@@ -4405,7 +4466,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       this.revision++;
     }
     label(id) {
-      const sc = this.scan(id) < 5 ? ` · 스캔 ${this.scan(id)}/5` : ' · 이름 확인됨';
+      const sc = this.scan(id) < 5 || !this.named(id) ? ` · 스캔 ${this.scan(id)}/5` : ' · 이름 확인됨';
       if (this.destroyed(id))
         return (this.hasTrophy(id) ? '행성 소멸 · 왕관 보관 중' : '행성 소멸 · 왕 회수 불가') + sc;
       const known = this.knownResidentWorld(id),
@@ -4415,7 +4476,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
     }
     countDestroyed() {
       let n = 0;
-      for (const [id, s] of this.states) if (s.hits >= 5 && !this.living(id)) n++;
+      for (const id of this.states.keys()) if (this.destroyed(id)) n++;
       return n;
     }
   }
@@ -4437,7 +4498,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
   );
   K.loadPlanet = async function (id) {
     // A cached launcher can load the new planet scripts without loading globe.js.
-    if (id === 'eden' && !K.SurfaceGlobe && !K.BUNDLED) {
+    if ((id === 'eden' || id === 'p0002') && !K.SurfaceGlobe && !K.BUNDLED) {
       await import('./globe.js?v=' + encodeURIComponent(K.BUILD));
     }
     if (K.Planets[id]) return K.Planets[id];
@@ -5504,7 +5565,15 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         planet:
           '<kbd>W A S D</kbd> 수평 비행　<kbd>Space</kbd><kbd>C</kbd> 고도　좌클릭 광선·던지기　우클릭(<kbd>Q</kbd>) 견인·놓기　<kbd>F</kbd> 충격파　<kbd>Shift</kbd> 돌진',
       }[mode];
-      GameLocale.setHTML($('controlHint'), hint);
+      // A world may have a set of controls of its own: what the button does there, and nothing it does not do.
+      const own = mode === 'planet' ? this.game.planet?.config?.controls : null;
+      GameLocale.setHTML($('controlHint'), own?.hint || hint);
+      $('touchFire').classList.toggle('wide', !!own);
+      if (own) {
+        GameLocale.setHTML($('touchFire'), own.fire + '<small>' + own.fireNote + '</small>');
+        $('touchGrab').classList.add('hidden');
+        $('touchPulse').classList.add('hidden');
+      }
       this.setStatus(mode === 'interior' ? '선내 보행' : '', 'NØMAD');
     }
     setArea(sector, area) {
@@ -5518,7 +5587,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
       }
     }
     // 생존 신호: the living in the landed district. Not a score — a plain count, hidden where nobody lives.
-    setSignal(n) {
+    setSignal(n, label = '생존 신호') {
       const el = $('signal');
       if (n == null || this.cache.mode !== 'planet') {
         if (this.cache.signal !== null) {
@@ -5526,6 +5595,10 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
           this.cache.signal = null;
         }
         return;
+      }
+      if (this.cache.signalLabel !== label) {
+        GameLocale.setText(el.querySelector('span'), label);
+        this.cache.signalLabel = label;
       }
       if (this.cache.signal !== n) {
         $('signalValue').textContent = n.toLocaleString(GameLocale.lang);
@@ -5626,7 +5699,7 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         btn.disabled = full;
         GameLocale.setText(btn, full ? '화물칸 20/20' : (g.input.mobile ? '' : 'G · ') + (eye ? '트로피 회수' : '모선 회수'));
       }
-      if (g.mode === 'planet' && g.input.mobile) {
+      if (g.mode === 'planet' && g.input.mobile && !g.planet.config.controls) {
         const vehicle = g.planet.vehicle, target = vehicle.grab;
         const state = !target ? 'free' : target.kind === 'ruler' || target.tug || vehicle.anchored(target) ? 'fixed' : 'carry';
         if (state !== this.cache.tractorState) {
@@ -5651,6 +5724,8 @@ void main(){vec2 p=uv;vec3 c=texture(uTex,p).rgb;vec3 b=vec3(0);if(uGlow>.5){for
         const p = K.M.project(s.renderPoint(def.position), g.engine.vp, innerWidth, innerHeight);
         const outside = !p.front || p.x < 80 || p.x > innerWidth - 80 || p.y < 80 || p.y > innerHeight - 120;
         $('spaceTarget').classList.toggle('hidden', s.atmosphere() > 0.5);
+        // in front of a world as pale as this the letters are given a dark edge
+        document.body.classList.toggle('pale', !!s.nearestDef?.gentle && s.nearestAltitude < s.nearestDef.radius * 10);
         const px = Number.isFinite(p.x) ? p.x : innerWidth / 2,
           py = Number.isFinite(p.y) ? p.y : innerHeight / 2;
         $('spaceTarget').style.left = `${K.M.clamp(px, 80, innerWidth - 80)}px`;
@@ -5993,6 +6068,11 @@ html[lang=ko] #touchGrab{word-break:keep-all}
 html[lang=ko] #touchBoost span{white-space:normal;word-break:keep-all;text-align:center;line-height:1.15}
 #spaceTarget small{white-space:nowrap}
 #spaceTarget{width:max-content;min-width:120px}
+body[data-mode=space] #context{margin-top:9px}
+body.pale[data-mode=space] #context,body.pale #spaceTarget strong,body.pale #spaceTarget small{text-shadow:0 0 2px #04121a,0 0 3px #04121a,0 0 4px #04121a,0 0 6px #04121a,0 0 9px #04121a}
+body.pale[data-mode=space] #context,body.pale #spaceTarget strong{color:#ffe9c4;font-weight:600}
+body.pale #spaceTarget small{color:#f0fbf6}
+body.pale[data-mode=space] #targetState{color:#ffd9a6}
 body.bright .areaLabel{margin:-8px 0 0;padding:8px 30px 9px 14px;background:linear-gradient(90deg,#06141ac9,#06141a96 62%,#06141a00)}
 body.bright .areaLabel .eyebrow,body.bright #signal span{color:#cddbd7}
 body.bright #context:not(:empty){width:max-content;max-width:min(76vw,420px);padding:3px 11px 4px;background:#06141aa3;border-radius:3px}
@@ -6594,7 +6674,7 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
       $('panel')
         .querySelectorAll('[data-surface]')
         .forEach(b => b.classList.toggle('active', b.dataset.surface === selection));
-      GameLocale.setText($('atlasOrbit'), gone ? '잔해 지대로 항해 ↗' : '포격 궤도로 항해 ↗');
+      GameLocale.setText($('atlasOrbit'), gone ? '잔해 지대로 항해 ↗' : def.gentle ? '궤도로 항해 ↗' : '포격 궤도로 항해 ↗');
       $('atlasSky').classList.toggle('hidden', gone);
       if (u.sites.has(selection) && !gone) {
         const site = document.createElement('button');
@@ -6958,6 +7038,10 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
       game.ui.toast('내려놓을 수 없습니다', '이곳은 땅이 아닙니다. 화물칸은 그대로입니다.', 6);
       return;
     }
+    if (planet.gentle) {
+      game.ui.toast('내려놓을 수 없습니다', '발 디딜 곳이 없습니다. 화물칸은 그대로입니다.', 6);
+      return;
+    }
     const ids = u.takeHold();
     if (planet.residents) {
       planet.residents.release(ids);
@@ -7129,6 +7213,8 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
       if (d > this.maxRange) return { ok: false, message: '미사일 사거리 밖 · 포격 궤도로 접근하세요.' };
       if (d < def.radius * 0.45 + 120)
         return { ok: false, message: '너무 가깝습니다 · S로 물러나거나 성도에서 포격 궤도를 선택하세요.' };
+      if (def.gentle)
+        return { ok: false, message: def.met() ? '이 행성에는 쏠 수 없습니다. 내려가서 쓰다듬을 수만 있습니다.' : '이 행성에는 쏠 수 없습니다. 내려가 볼 수만 있습니다.' };
       if (def.living) return { ok: true, def, message: def.name + ' · 탄두 조준' };
       const hits = u.hits(def.id), committed = hits + this.missiles.filter(m => m.def.id === def.id).length;
       if (committed >= 5) return { ok: false, message: '최종 탄두 비행 중' };
@@ -7614,6 +7700,12 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
         const ruptured = destroyed && (!burst || burst.t > 0.42);
         body.globe.visible = !ruptured;
         body.globe.geo = dist < def.radius * 14 && this.game.engine.quality !== 'low' ? 'planet' : 'sphere';
+        // a world that draws its own ball, from near enough to make it out
+        const painter = K.OrbitPainters?.[def.id];
+        if (painter) {
+          body.globe.paint = dist < def.radius * 110 ? painter : null;
+          if (body.globe.paint) body.globe.geo = null;
+        }
         const hh = this.universe.hits(def.id),
           wob = hh >= 4 ? 1 : 0;
         body.globe.r[1] += dt * 0.006;
@@ -7641,7 +7733,7 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
         body.globe.r[2] = def.tilt[2] + Math.cos(this.clock * 1.73) * 0.06 * wob;
         body.ring.r[0] = def.tilt[0] + Math.sin(this.clock * 1.1) * 0.13 * wob;
         body.ring.visible = !ruptured && def.rings;
-        body.atmosphere.visible = !ruptured;
+        body.atmosphere.visible = !ruptured && !body.globe.paint;
         body.core.visible = !ruptured && this.universe.hits(def.id) >= 3;
         body.core.alpha = outside;
         if (ruptured && !body.ruins) this.makeRuins(body);

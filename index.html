@@ -143,6 +143,7 @@ html:not([lang=ko]) .touchButton{white-space:normal;text-wrap:balance;line-heigh
 .touchButton.held{background:#344c46;border-color:var(--gold);color:white}
 #touchFire,#touchBoost{grid-area:2/1;border-radius:50%;height:var(--primary-size)}
 #touchFire{border-color:#dfbc89b3;background-color:rgba(41,33,24,.8);font-size:15px}
+#touchFire.wide{font-size:13px;letter-spacing:-.4px}html:not([lang=ko]) #touchFire.wide{letter-spacing:0}
 #touchFire.held{background-color:#574633;border-color:#ffe2ae}
 #touchUp,#touchGrab{grid-area:1/2}
 #touchDown,#touchPulse,#touchInteract{grid-area:2/2;align-self:center}
@@ -309,7 +310,7 @@ body.touch #flightActions #recoverAction{position:fixed;top:auto;right:calc(env(
  <div id="debug" class="hidden"></div>
 </div>
 
-<script src="game-i18n.js?v=d5035ae84f"></script>
+<script src="game-i18n.js?v=79dd7a3383"></script>
 <script>
 /* Loads manifest.js fresh every time, then the files it names (core, planets, main) in order. */
 (function () {

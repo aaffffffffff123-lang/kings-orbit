@@ -426,6 +426,9 @@
       e.skyOffset = [0, 0, 0];
       e.shadowY = 0.048;
       e.look = null;
+      e.glow = 1;
+      e.soft = 0;
+      e.sharp = 1;
       // How near the scene comes to the camera: outdoors nothing does, and a farther near plane keeps thin layers apart in the distance.
       e.near = this.mode === 'planet' ? 0.3 : this.mode === 'space' ? 1.2 : 0.06;
       if (this.mode === 'planet') {
@@ -443,6 +446,9 @@
           e.noShadows = !!env.noShadows;
           if (env.shadowY) e.shadowY = env.shadowY;
           if (env.look) e.look = env.look;
+          if (env.glow != null) e.glow = env.glow;
+          if (env.soft) e.soft = env.soft;
+          if (env.sharp) e.sharp = env.sharp;
           if (env.tint) e.tint = env.tint.slice();
           if (env.sunK != null) e.sunK = env.sunK;
           K.applySkyPalette(e, env);
@@ -499,6 +505,7 @@
             this.activePlanetId = id;
             this.planet = new Planet(this, def);
             if (this.universe.landingTarget === id) this.planet.useSettlementApproach?.();
+            await this.planet.prepare?.();
             K.releaseSurvivors(this);
             this.mode = 'planet';
             this.ui.mode('planet');
@@ -635,12 +642,15 @@
                 q = t * t * (3 - 2 * t);
               const v = this.planet.vehicle;
               const spawn = this.planet.spawn || { p: [0, 12, 175], yaw: 0, pitch: -0.055 };
-              v.p = [spawn.p[0] + 25 * (1 - q), spawn.p[1] + 113 * (1 - q), spawn.p[2] + 125 * (1 - q)];
-              v.yaw = spawn.yaw;
-              v.pitch = M.lerp(-0.36, spawn.pitch, q);
+              if (this.planet.approach) this.planet.approach(v, t);
+              else {
+                v.p = [spawn.p[0] + 25 * (1 - q), spawn.p[1] + 113 * (1 - q), spawn.p[2] + 125 * (1 - q)];
+                v.yaw = spawn.yaw;
+                v.pitch = M.lerp(-0.36, spawn.pitch, q);
+              }
               this.planet.update(dt, this.descent > 0 ? this.input.idle : this.input);
               if (!this.descent && !this.planet.barren && this.ui.toastUntil < performance.now())
-                this.ui.toast(this.space.target.name + ' · 강하 완료');
+                this.ui.toast(this.space.target.name + ' · 강하 완료', this.planet.config.arrivalNote || '');
             } else if (!this.busy) this.planet.update(dt, this.input);
           }
           if (this.started && !this.busy) {

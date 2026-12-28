@@ -3,12 +3,13 @@
 // Older cached launchers still load this manifest before the ordered game scripts.
 if (!window.GameLocale) {
   const locale = document.createElement('script');
-  locale.src = 'game-i18n.js?v=d5035ae84f';
+  locale.src = 'game-i18n.js?v=79dd7a3383';
   locale.async = false;
   document.head.appendChild(locale);
 }
 window.KO = Object.assign(window.KO || {}, {
-  BUILD: '0.7.0.1',
+  SweepGeneration: 2, // worlds marked `since: 2` were not there when an older sweep passed
+  BUILD: '0.8.0.0',
   BUNDLED: false,
   SurfaceFiles: {
     eden: 'eden.js',
@@ -19,6 +20,7 @@ window.KO = Object.assign(window.KO || {}, {
     p0018: 'p0018.js',
     p0019: 'p0019.js',
     p0009: 'p0009.js',
+    p0002: 'p0002.js',
     // not one world but many: every settled world that shares its builder
     settled: 'settled.js',
   },
@@ -106,6 +108,18 @@ window.KO = Object.assign(window.KO || {}, {
       species: 'bugs',
       inhabited: false,
       thaw: true,
+    },
+    // Nothing on it but cats. They cannot be harmed, only stroked.
+    p0002: {
+      id: 'p0002',
+      name: 'PURR',
+      description: '고양이만 우글우글한 작은 행성 · 쓰다듬기만 됩니다.',
+      glimpse: '작은 행성 · 하얀 점으로 뒤덮여 있습니다.', // all there is to say before anybody has been down
+      species: 'cat',
+      cats: 48791,
+      inhabited: false,
+      gentle: true,
+      since: 2,
     },
   },
 });
