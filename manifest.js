@@ -9,7 +9,7 @@ if (!window.GameLocale) {
 }
 window.KO = Object.assign(window.KO || {}, {
   SweepGeneration: 2, // worlds marked `since: 2` were not there when an older sweep passed
-  BUILD: '0.8.1.0',
+  BUILD: '0.8.1.1',
   BUNDLED: false,
   SurfaceFiles: {
     eden: 'eden.js',

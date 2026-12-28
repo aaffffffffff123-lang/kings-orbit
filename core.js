@@ -5968,7 +5968,7 @@ void main(){vec2 p=uv;vec3 c=uSoft>.5?mix(soften(p),vec3(.024),between()):textur
       const usable = done && p.result !== 'lost' && dest && !this.game.universe.destroyed(dest.id);
       el.classList.remove('hidden');
       const field = p.result === 'site' ? ' · 거주지 착륙 좌표' : '';
-      GameLocale.setText($('labReadout'), done ? usable ? dest.name + field : '끊어진 항로' : '항적 복원 중');
+      GameLocale.setText($('labReadout'), done ? usable ? this.game.universe.displayName(dest.id) + field : '끊어진 항로' : '항적 복원 중');
       $('labTrace').style.strokeDashoffset = String(1 - Math.min(1, pose.scan / 2.2));
       $('labMap').classList.toggle('hidden', !usable);
     }
