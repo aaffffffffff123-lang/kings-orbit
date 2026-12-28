@@ -3,13 +3,13 @@
 // Older cached launchers still load this manifest before the ordered game scripts.
 if (!window.GameLocale) {
   const locale = document.createElement('script');
-  locale.src = 'game-i18n.js?v=79dd7a3383';
+  locale.src = 'game-i18n.js?v=4bc87d0d1e';
   locale.async = false;
   document.head.appendChild(locale);
 }
 window.KO = Object.assign(window.KO || {}, {
   SweepGeneration: 2, // worlds marked `since: 2` were not there when an older sweep passed
-  BUILD: '0.8.0.0',
+  BUILD: '0.8.1.0',
   BUNDLED: false,
   SurfaceFiles: {
     eden: 'eden.js',

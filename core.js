@@ -5906,7 +5906,7 @@ void main(){vec2 p=uv;vec3 c=uSoft>.5?mix(soften(p),vec3(.024),between()):textur
         </div>` : `<div class="controlsTable"><div>W A S D</div><div>걷기 / 비행 · 마우스로 시선<br>파괴정은 바라보는 곳과 상관없이 수평으로 움직입니다.</div><div>화면 클릭</div><div>마우스 고정. 안 되면 우클릭 드래그.<br>방향키 좌우로도 회전할 수 있습니다.</div><div>E</div><div>조종석 · 전시 기록 · 파괴정 탑승</div><div>Space / C</div><div>상승 / 하강 · Shift와 함께 누르면 급강하<br>땅에 세게 내리꽂으면 충격파가 터집니다.</div><div>Shift 유지</div><div>누르는 동안 빠르게 걷기 / 가속·충돌</div><div>M / T / J / X</div><div>성도 / 자동항해 / 도약 / 추진 정지</div><div>F (우주)</div><div>조준한 행성을 다섯 줄까지 정밀 스캔합니다. 가까이 있으면 계속되고, 멀어지거나 도약하면 멈췄다가 다음에 이어집니다.</div><div>G (우주)</div><div>광역 스캔 · 은하 전체에서 정주 흔적을 찾습니다.</div><div>좌클릭 길게</div><div>모선: 미사일 장전·발사 / 파괴정: 절단 광선<br>견인으로 붙잡고 있을 때 좌클릭은 세게 던지기입니다.</div><div>우클릭 · Q</div><div>모선: 바라보는 행성 선택(Q) / 파괴정: 견인<br>조준점 둘레 원뿔 안에 든 대상이 붙잡힙니다. 다시 누르면 천천히 내려놓습니다. 붙잡은 동안 마우스 휠로 거리 조절.</div><div>G (행성)</div><div>견인한 주민을 모선에서 회수합니다.</div><div>F (행성)</div><div>근접 충격파 · 재충전 3초</div><div>R</div><div>행성에서 언제든 모선으로 귀환</div><div>Esc / P</div><div>메뉴 / 일시정지</div></div>`;
       this.open(
         `<div class="eyebrow">FLIGHT MANUAL / 01</div><h2>가고 싶은 곳으로.</h2>${controls}
-        <p class="text" data-locale-sentence="flightStart">처음에는 조종석에 앉아 <b>${touch ? '자동항해' : 'T'}</b>로 에덴에 접근하세요. 행성이 하늘과 구름으로 가득 보일 때까지 접근합니다. 창공에서 <b>${touch ? '파괴정 출격' : 'T'}</b>을 누르거나, 조종석에서 일어나 격납고에서 탑승하세요.</p><p class="text" data-locale-sentence="flightGround">행성에서는 눈앞의 건물을 부수거나 밀어버리세요. 왕좌를 무력화한 뒤 왕의 머리를 바라보고 <b>${touch ? '견인' : '우클릭(Q)'}</b>으로 붙잡아 <b>${touch ? '왼쪽 화면을 아래로 끌어' : 'S를 눌러'}</b> 뒤로 물러나면 회수할 수 있습니다. 왕을 잡지 않고 떠나도 됩니다.</p><p class="text" data-locale-sentence="flightChart">모선의 <b>${touch ? '성도' : 'M · 성도'}</b>에서 64개 항성계의 512개 행성을 찾아갈 수 있습니다. <b>포격 궤도로 항해</b>한 뒤 행성을 바라보고 미사일 버튼을 길게 누르세요. <b>마지막 탄두는 다시 눌러 발사합니다. 5회 명중하면 행성이 소멸</b>하며, 아직 얻지 않은 왕의 머리는 회수할 수 없습니다. 이미 전시한 머리는 남습니다. 성도에서 ‘확인된 주민 행성’을 누르면 목적지를 고를 수 있습니다. ‘상륙 가능한 행성’을 펼치면 무인 행성도 볼 수 있습니다.</p>
+        <p class="text" data-locale-sentence="flightStart">처음에는 조종석에 앉아 <b>${touch ? '자동항해' : 'T'}</b>로 에덴에 접근하세요. 행성이 하늘과 구름으로 가득 보일 때까지 접근합니다. 창공에서 <b>${touch ? '파괴정 출격' : 'T'}</b>을 누르거나, 조종석에서 일어나 격납고에서 탑승하세요.</p><p class="text" data-locale-sentence="flightGround">행성에서는 눈앞의 건물을 부수거나 밀어버리세요. 왕좌를 무력화한 뒤 왕의 머리를 바라보고 <b>${touch ? '견인' : '우클릭(Q)'}</b>으로 붙잡아 <b>${touch ? '왼쪽 화면을 아래로 끌어' : 'S를 눌러'}</b> 뒤로 물러나면 회수할 수 있습니다. 왕을 잡지 않고 떠나도 됩니다.</p><p class="text" data-locale-sentence="flightChart">모선의 <b>${touch ? '성도' : 'M · 성도'}</b>에서 64개 항성계의 512개 행성을 찾아갈 수 있습니다. <b>포격 궤도로 항해</b>한 뒤 행성을 바라보고 미사일 버튼을 길게 누르세요. <b>마지막 탄두는 다시 눌러 발사합니다. 5회 명중하면 행성이 소멸</b>하며, 아직 얻지 않은 왕의 머리는 회수할 수 없습니다. 이미 전시한 머리는 남습니다. 성도에서 항성계를 누르면 그 행성들이 나옵니다. ‘주민 확인’을 누르면 주민이 사는 행성만, ‘상륙 가능’을 누르면 내려갈 수 있는 행성을 모두 볼 수 있습니다.</p>
         <div class="finePrint">기능을 막는 연료·목숨·제한시간은 없습니다. 우주에서는 엔진을 멈추면 고요해집니다.</div>
         <div class="panelActions"><button id="closeHelp" class="primary">알겠습니다 ↗</button></div>`,
       );
@@ -6091,7 +6091,98 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
 .sweepBox .surfaceLinks b{display:block;font-weight:500;color:#dbe8e4}
 .sweepBox .surfaceLinks small{display:block;margin-top:2px;font-size:9px;color:#8fa6a2;letter-spacing:.2px}
 .traceDot{display:inline-block;width:7px;height:7px;margin:0 6px 1px 0;border-radius:50%;background:#8df0d2}
-.traceDot.bio{background:#f0a3c4}.traceDot.anomaly{background:#ff8a5c}`;
+.traceDot.bio{background:#f0a3c4}.traceDot.anomaly{background:#ff8a5c}
+/* the star chart: a star, one of its worlds, go. The bar with the way out never leaves the screen. */
+.atlasPanel{--pad:25px;scroll-behavior:smooth}
+.atlasPanel .atlasHead{margin-bottom:8px}
+.atlasPanel .atlasHead h2{margin:4px 0 0}
+.atlasPanel .atlasHead button{min-height:40px}
+.atlasCols{display:flex;flex-direction:column}
+.atlasSide{display:contents}
+.atlasCols .sweepBox{order:0;margin:0 0 10px;padding:8px 0}
+.atlasCols .sweepHead{margin:0}
+.atlasCols .sweepHead button{width:auto;min-width:0;border-color:#8bc4b4;color:var(--mint)}
+.atlasPick{order:1;min-width:0}
+.atlasMap{position:relative}
+.atlasWorlds{min-width:0}
+.atlasMore{order:2;margin-top:16px}
+.atlasMore .finePrint{margin-top:16px;font-size:11px}
+.atlasIntro{position:absolute;top:0;left:0;right:0;margin:0;padding:8px 11px;pointer-events:none;color:#a9bdb8;font-size:11px;line-height:1.45}
+.atlasPick #galaxyChart{height:210px;height:clamp(150px,25vh,230px);max-height:none;cursor:default}
+.atlasPick .atlasLegend{flex-wrap:wrap;margin:7px 0 0;font-size:10px;gap:2px 10px;color:#8aa3a2}
+.atlasLegend span{white-space:nowrap}
+.atlasTabs{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0 7px}
+.atlasTabs button{flex:1 1 auto;min-height:42px;padding:8px 4px;border:1px solid var(--line);background:#0a161e;color:#b2c5c0;font-size:11.5px;white-space:nowrap}
+.atlasTabs b{font-weight:500}
+.atlasTabs i{margin-left:4px;font-style:normal;font-size:10.5px;color:#809a95}
+.atlasTabs button[aria-selected=true]{border-color:var(--gold);background:var(--gold);color:#1a1712}
+.atlasTabs button[aria-selected=true] b{font-weight:600}
+.atlasTabs button[aria-selected=true] i{color:#4d3f29}
+.atlasNote p{margin:0 0 9px;font-size:12px;line-height:1.55;color:#a6b7b2}
+.atlasNote .sweepHead{margin-bottom:9px}
+.atlasNote .tally span{display:inline-block;margin-right:16px}
+.atlasPick .planetList{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));max-height:252px}
+.atlasPick .planetCard{min-height:52px;padding:7px 9px;gap:9px;border-width:1px;position:relative}
+.atlasPick .planetCard b{font-size:13px;line-height:1.3}
+.atlasPick .planetCard small{margin-top:2px;font-size:10.5px;line-height:1.35;color:#93aaa7}
+.planetCard small span{white-space:nowrap}
+html[lang=ko] .atlasPanel{word-break:keep-all}
+.atlasPick .planetSwatch{width:26px;height:26px}
+.atlasPick .planetCard.selected{border-color:var(--gold);background:#3a3121;box-shadow:inset 3px 0 0 var(--gold)}
+.atlasPick .planetCard.selected b{color:#ffe2b4;font-weight:600}
+.atlasPick .planetCard.selected small{color:#cdbb9c}
+.atlasFind{display:flex;gap:8px;margin-top:10px}
+.atlasFind input{flex:1 1 auto;min-width:0;min-height:42px;padding:9px 11px;border:1px solid var(--line);background:#0b1a22;color:#bbd1cb;font-size:12px}
+.atlasFind button{flex:none;min-height:42px;padding:9px 13px;font-size:12px}
+.atlasMore p{margin:0 0 9px;font-size:12px;line-height:1.6;color:#b4c6bd}
+.atlasMore .lostText{color:#c6967b}
+.atlasBar{order:3;position:-webkit-sticky;position:sticky;bottom:calc(-1*var(--pad));z-index:2;margin:14px calc(-1*var(--pad)) calc(-1*var(--pad));padding:11px var(--pad) 14px;border-top:1px solid #dcb68299;background:#13262e;box-shadow:0 -12px 20px #0a151ab8}
+.atlasName{display:flex;align-items:center;gap:11px;margin-bottom:10px;min-width:0}
+.atlasName .planetSwatch{width:30px;height:30px}
+.atlasName strong{display:block;font-size:16px;font-weight:600;line-height:1.3;color:#f3e6cf}
+.atlasName small{display:block;margin-top:1px;font-size:11px;line-height:1.4;color:#a4bab5}
+.atlasPanel .atlasActions{margin:0;gap:8px}
+.atlasPanel .atlasActions button{width:auto;min-width:0;min-height:46px;margin:0;padding:8px;flex:1 1 130px;font-size:12.5px;line-height:1.3;text-align:center;justify-content:center;align-items:center;gap:0}
+.atlasPanel .atlasActions .secondary{border-color:#8bc4b4;color:var(--mint);background:#0d1c22}
+.atlasPanel #atlasSite{flex-basis:100%}
+@keyframes atlasLit{from{background-color:#5b4a2c}}
+@keyframes atlasDealt{from{opacity:0;transform:translateY(9px)}}
+.atlasBar.lit{animation:atlasLit .6s ease-out}
+.planetList.dealt .planetCard{animation:atlasDealt .28s ease-out both}
+.planetList.dealt .planetCard:nth-child(2){animation-delay:.03s}.planetList.dealt .planetCard:nth-child(3){animation-delay:.06s}.planetList.dealt .planetCard:nth-child(4){animation-delay:.09s}
+.planetList.dealt .planetCard:nth-child(5){animation-delay:.12s}.planetList.dealt .planetCard:nth-child(6){animation-delay:.15s}.planetList.dealt .planetCard:nth-child(7){animation-delay:.18s}.planetList.dealt .planetCard:nth-child(8){animation-delay:.21s}
+@media(max-width:760px){.atlasPanel{--pad:20px}.atlasPanel .eyebrow{margin:0}}
+/* shorter phones: the sweep steps aside below, so that all eight worlds stand over the bar */
+@media(max-height:810px) and (orientation:portrait) and (max-width:760px){.atlasCols .sweepBox{order:2;margin:14px 0 0}}
+@media(max-height:720px) and (orientation:portrait) and (max-width:760px){.atlasPanel .eyebrow{display:none}.atlasPanel .atlasHead h2{margin:0}.atlasPick #galaxyChart{height:142px}.atlasTabs button{min-height:40px}.atlasPick .planetCard{min-height:46px;padding:4px 8px}.atlasBar{padding-top:9px;padding-bottom:12px}.atlasName{margin-bottom:8px}}
+@media(max-height:520px){.atlasPanel{--pad:18px}}
+@media(min-width:860px),(orientation:landscape) and (min-width:600px) and (max-height:560px){
+.atlasPanel{width:min(1060px,calc(100vw - 30px))}
+.atlasCols{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);column-gap:26px;align-items:start}
+.atlasPick{order:0}
+.atlasSide{order:1;display:flex;flex-direction:column;position:-webkit-sticky;position:sticky;top:0}
+.atlasTabs button{padding:8px 10px;font-size:12.5px}
+.atlasBar{order:0;position:static;margin:0;padding:15px 16px;border:1px solid #dcb68280;box-shadow:none}
+.atlasMore{order:1}
+.atlasCols .sweepBox{order:2;margin:16px 0 0;padding:14px 0 0;border-bottom:0}
+.atlasPick #galaxyChart{height:240px;height:clamp(180px,33vh,340px)}
+.atlasPick .planetList{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));max-height:236px;max-height:max(236px,calc(100vh - 560px))}
+}
+/* a phone on its side: chart, worlds and the way out next to each other */
+@media(orientation:landscape) and (min-width:600px) and (max-height:560px){
+.atlasPanel .eyebrow{display:none}
+.atlasPanel .atlasHead h2{margin:0;font-size:21px}
+.atlasCols{grid-template-columns:minmax(0,2.4fr) minmax(0,1fr);column-gap:16px}
+.atlasPick{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:14px}
+.atlasPick #galaxyChart{height:calc(100vh - 150px)}
+.atlasTabs{margin-top:0}
+.atlasTabs button{min-height:38px;padding:6px 3px;font-size:11.5px}
+.atlasPick .planetList{grid-template-columns:repeat(auto-fill,minmax(98px,1fr));max-height:calc(100vh - 158px)}
+.atlasPick .planetCard{padding:6px 7px;gap:7px}
+.atlasPick .planetSwatch{width:21px;height:21px}
+.atlasBar{padding:11px 12px}
+}
+@media(prefers-reduced-motion:reduce){.atlasBar.lit,.planetList.dealt .planetCard{animation:none}}`;
   class SpaceUI {
     constructor(game) {
       this.game = game;
@@ -6540,7 +6631,9 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
 })((window.KO ||= {}));
 
 // FILE: src/ui/navigation.js
-/* Compact, searchable stellar chart. Not a quest list: choose a direction and leave. */
+/* Compact, searchable stellar chart. Not a quest list: choose a direction and leave.
+ * A star, one of its worlds, go. Whatever was touched last answers where it was touched, its worlds stand right below,
+ * and the name of the chosen world stays on the screen together with the buttons to leave by. */
 (function (K) {
   'use strict';
   const $ = id => document.getElementById(id),
@@ -6554,6 +6647,14 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
       : d >= 1000
         ? (d / 1000).toLocaleString(GameLocale.lang, { maximumFractionDigits: 1 }) + ' km'
         : Math.round(d).toLocaleString() + ' m';
+  const swatch = p => `<span class="planetSwatch kind-${p.kind}" style="--planet:${p.color}"></span>`;
+  const far = d => (d >= 1e5 && d < 1e9 ? Math.round(d / 1000).toLocaleString(GameLocale.lang) + ' km' : K.formatDistance(d));
+  // Runs an element's short animation again from the start.
+  const replay = (el, name) => {
+    el.classList.remove(name);
+    void el.offsetWidth;
+    el.classList.add(name);
+  };
   K.UI.prototype.navigation = function (focusId) {
     const ui = this,
       g = this.game,
@@ -6561,11 +6662,12 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
       s = g.space;
     let selection = u.get(focusId)?.id || u.selectedId;
     let sys = u.systems[u.get(selection).systemIndex];
-    const residents = u.planets.filter(p => u.knownResidentWorld(p.id) && !u.destroyed(p.id) && u.survivors(p.id) > 0);
-    const landable = u.planets.filter(p => u.surfaceReady(p.id) && !u.destroyed(p.id));
-    // what a sweep has marked and nobody has followed up yet, nearest first
-    const found = u.leads().map(def => ({ def, kind: u.trace(def.id), d: s.distance(def) })).sort((a, b) => a.d - b.d);
-    const tally = Object.keys(K.Universe.TRACE_COLOR).map(kind => [kind, found.filter(f => f.kind === kind).length]).filter(([, n]) => n);
+    const nearestFirst = defs => defs.map(def => ({ def, d: s.distance(def) })).sort((a, b) => a.d - b.d).map(x => x.def);
+    const residents = nearestFirst(u.planets.filter(p => u.knownResidentWorld(p.id) && !u.destroyed(p.id) && u.survivors(p.id) > 0));
+    const landable = nearestFirst(u.planets.filter(p => u.surfaceReady(p.id) && !u.destroyed(p.id)));
+    // what a sweep has marked and nobody has followed up yet
+    const found = nearestFirst(u.leads());
+    const tally = Object.keys(K.Universe.TRACE_COLOR).map(kind => [kind, found.filter(p => u.trace(p.id) === kind).length]).filter(([, n]) => n);
     const sweepText = s.sweepRun
       ? '광역 스캔 중입니다. ' + Math.floor(s.sweepFraction() * 100) + '%'
       : !u.sweep
@@ -6573,27 +6675,35 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
         : u.sweepStale
           ? '지난 스캔 뒤에 새 행성이 추가되었습니다. 다시 스캔하면 함께 잡힙니다.'
           : found.length ? '아직 확인하지 않은 곳입니다. 가까운 순서로 모았습니다.' : '잡힌 흔적을 모두 확인했습니다.';
-    const sweepBox = `<section class="sweepBox"><div class="sweepHead"><div><h3>광역 스캔</h3><p>${sweepText}</p></div>${s.sweepRun ? '' : `<button class="${u.sweepStale ? 'primary' : 'secondary'}" id="atlasSweep">${u.sweep ? '다시 스캔' : '스캔 시작'}</button>`}</div>${
-      found.length ? `<p class="tally">${tally.map(([kind, n]) => `<span><i class="traceDot ${kind}"></i>${K.Universe.TRACE[kind]} ${n}곳</span>`).join('')}</p><div class="surfaceLinks">${found.map(({ def, kind, d }) =>
-        `<button data-surface="${def.id}"><b><i class="traceDot ${kind}"></i>${esc(u.displayName(def.id))}</b><small>${esc(def.typeName)} · ${K.formatDistance(d)}</small></button>`).join('')}</div>` : ''}</section>`;
-    const links = planets => planets.map(p =>
-      `<button data-surface="${p.id}">${esc(K.SurfaceMeta?.[p.id]?.shortName || u.displayName(p.id))}</button>`
-    ).join('');
+    const sweepHead = title => `<div class="sweepHead"><div>${title}<p>${sweepText}</p></div>${s.sweepRun ? '' : `<button class="secondary" id="atlasSweep">${u.sweep ? '다시 스캔' : '스캔 시작'}</button>`}</div>`;
+    // A sweep still to be made has a place of its own. Once made, it is the heading over what it found.
+    const offer = s.sweepRun || u.sweepStale;
+    // The places a destination can be picked from, all in the one list under the chart.
+    const lists = [['here', '', null], ...(u.sweep ? [['lead', '흔적', found]] : []), ['people', '주민 확인', residents], ['land', '상륙 가능', landable]];
+    let tab = s.sweepNews && found.length && !focusId ? 'lead' : 'here';
+    s.sweepNews = false;
     this.open(
-      `<div class="eyebrow">STELLAR ATLAS / 64 SYSTEMS · 512 WORLDS</div><div class="atlasHead"><h2>어디로든.</h2><button class="secondary" id="closeAtlas">닫기</button></div>${sweepBox}<p class="atlasIntro">항성계를 누르고 행성을 고르세요. 세계를 부수면 아직 회수하지 않은 왕도 사라집니다.</p><canvas id="galaxyChart" aria-label="64개 항성계의 성도"></canvas><div class="atlasLegend"><span>● 항성계　◇ 현재 위치${u.sweep ? '　○ 확인하지 않은 흔적' : ''}</span><span>${u.countDestroyed()}개 행성 소멸</span></div><section class="residentRoutes"><h3>확인된 주민 행성</h3>${residents.length
-        ? `<div class="surfaceLinks">${links(residents)}</div>`
-        : '<p>주민 행성에 착륙하거나 정밀 스캔 4단계 또는 실험으로 거주지를 확인하세요.</p>'}</section>
-        <details class="landingRoutes"><summary>상륙 가능한 행성 ${landable.length}곳</summary><div class="surfaceLinks">${links(landable)}</div></details><div class="atlasFilter"><strong id="systemName"></strong><input id="atlasSearch" type="search" placeholder="행성 이름 / p0008" aria-label="행성 이름 또는 ID 검색"></div><div id="planetList" class="planetList"></div><div id="atlasDetail" class="atlasDetail"></div><div class="atlasActions"><button class="primary" id="atlasOrbit">포격 궤도로 항해 ↗</button><button class="secondary" id="atlasSky">창공까지 접근</button><button class="ghost" id="atlasDrift">아무 곳으로</button></div><div class="finePrint">${this.game.input.mobile ? '조종석의 자동항해 버튼으로 선택한 항로를 따라갑니다.' : 'J · 도약 항해　T · 선택한 항로로 자동항해　X · 정지　F · 정밀 스캔　G · 광역 스캔'}</div>`,
+      `<div class="eyebrow">STELLAR ATLAS / 64 SYSTEMS · 512 WORLDS</div><div class="atlasHead"><h2>어디로든.</h2><button class="secondary" id="closeAtlas">닫기</button></div>
+      <div class="atlasCols"><div class="atlasPick"><div class="atlasMap"><p class="atlasIntro">항성계를 누르면 그 행성들이 나옵니다.</p><canvas id="galaxyChart" aria-label="64개 항성계의 성도"></canvas><div class="atlasLegend"><span>● 항성계　◇ 현재 위치${u.sweep ? '　○ 확인하지 않은 흔적' : ''}</span><span>${u.countDestroyed()}개 행성 소멸</span></div></div>
+        <div class="atlasWorlds"><div id="atlasTabs" class="atlasTabs" role="tablist">${lists.map(([id, name, defs]) => `<button role="tab" data-tab="${id}"><b>${name}</b>${defs ? `<i>${defs.length}</i>` : ''}</button>`).join('')}</div><div id="atlasNote" class="atlasNote"></div><div id="planetList" class="planetList"></div>
+        <div class="atlasFind"><input id="atlasSearch" type="search" placeholder="행성 이름 / p0008" aria-label="행성 이름 또는 ID 검색"><button class="secondary" id="atlasDrift">아무 곳으로</button></div></div></div>
+      <div class="atlasSide">${offer ? `<section class="sweepBox">${sweepHead('<h3>광역 스캔</h3>')}</section>` : ''}
+        <div class="atlasMore"><div id="atlasFacts"></div><div class="finePrint">세계를 부수면 아직 회수하지 않은 왕도 사라집니다.<br>${g.input.mobile ? '조종석의 자동항해 버튼으로 선택한 항로를 따라갑니다.' : 'J · 도약 항해　T · 선택한 항로로 자동항해　X · 정지　F · 정밀 스캔　G · 광역 스캔'}</div></div>
+        <div id="atlasBar" class="atlasBar"><div id="atlasName" class="atlasName" aria-live="polite"></div><div class="atlasActions"><button class="primary" id="atlasOrbit">포격 궤도로 항해 ↗</button><button class="secondary" id="atlasSky">창공까지 접근</button><button class="secondary" id="atlasSite">거주지 착륙 지점으로 항해 ↗</button></div></div></div></div>`,
     );
     $('panel').classList.add('atlasPanel');
     const chart = $('galaxyChart'),
-      width = Math.max(280, Math.min(650, $('panel').clientWidth - 45));
-    chart.style.height = 'min(29vh, 240px)';
-    chart.width = width * 2;
-    chart.height = Math.round((chart.clientHeight / Math.max(1, chart.clientWidth)) * chart.width) || 600;
-    const ctx = chart.getContext('2d'),
+      ctx = chart.getContext('2d'),
       extent = 6700000;
-    const map = p => [chart.width * (0.5 + (p[0] / extent) * 0.45), chart.height * (0.5 + (p[2] / extent) * 0.45)];
+    const fit = () => {
+      chart.width = Math.max(280, chart.clientWidth) * 2;
+      chart.height = Math.round((chart.clientHeight / Math.max(1, chart.clientWidth)) * chart.width) || 600;
+    };
+    // a little below the middle: the line of help stands over it
+    const middle = 0.56;
+    const map = p => [chart.width * (0.5 + (p[0] / extent) * 0.45), chart.height * (middle + (p[2] / extent) * 0.4)];
+    let touched = -1e9, // when a star was last touched: a ring runs out from it
+      under = null; // the star under a mouse
     const draw = () => {
       if (!ctx) return;
       const w = chart.width,
@@ -6605,31 +6715,33 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
       ctx.lineWidth = 1;
       for (let r = 0.15; r < 0.7; r += 0.13) {
         ctx.beginPath();
-        ctx.ellipse(w / 2, h / 2, w * r, h * r, 0, 0, Math.PI * 2);
+        ctx.ellipse(w / 2, h * middle, w * r, h * r, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.strokeStyle = 'rgba(179,208,216,.1)';
       ctx.beginPath();
       ctx.moveTo(w / 2, 0);
       ctx.lineTo(w / 2, h);
-      ctx.moveTo(0, h / 2);
-      ctx.lineTo(w, h / 2);
+      ctx.moveTo(0, h * middle);
+      ctx.lineTo(w, h * middle);
       ctx.stroke();
       const [tx, ty] = map(sys.position),
         [px, py] = map(s.position);
-      ctx.strokeStyle = 'rgba(222,183,131,.28)';
-      ctx.setLineDash([4, 7]);
+      ctx.strokeStyle = 'rgba(222,183,131,.6)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 7]);
       ctx.beginPath();
       ctx.moveTo(px, py);
       ctx.lineTo(tx, ty);
       ctx.stroke();
       ctx.setLineDash([]);
+      const names = [];
       for (const star of u.systems) {
         const [x, y] = map(star.position),
           selected = star.id === sys.id,
           dead = star.planets.every(p => u.destroyed(p.id));
         ctx.beginPath();
-        ctx.arc(x, y, selected ? 7 : 3.5, 0, Math.PI * 2);
+        ctx.arc(x, y, selected ? 9 : star === under ? 7 : 4.5, 0, Math.PI * 2);
         ctx.fillStyle = dead ? '#46505a' : selected ? '#f0c798' : star.starColor;
         ctx.fill();
         const trace = s.starTrace[star.index];
@@ -6637,27 +6749,49 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
           ctx.strokeStyle = K.Universe.TRACE_COLOR[trace];
           ctx.lineWidth = 2.5;
           ctx.beginPath();
-          ctx.arc(x, y, selected ? 12 : 9, 0, Math.PI * 2);
+          ctx.arc(x, y, selected ? 14 : 9.5, 0, Math.PI * 2);
           ctx.stroke();
-          ctx.lineWidth = 1;
         }
         if (selected) {
-          ctx.strokeStyle = '#c5a578';
+          ctx.strokeStyle = '#dcb682';
+          ctx.lineWidth = 2.5;
           ctx.beginPath();
-          ctx.arc(x, y, 17, 0, Math.PI * 2);
+          ctx.arc(x, y, 20, 0, Math.PI * 2);
           ctx.stroke();
-          ctx.fillStyle = '#d9c9ae';
-          ctx.font = '21px sans-serif';
-          ctx.fillText(GameLocale.text(star.name), x + 23, y + 7);
         }
+        if (selected || star === under) names.push([star, x, y, selected]);
+      }
+      const t = (performance.now() - touched) / 620;
+      if (t < 1) {
+        ctx.globalAlpha = (1 - t) * (1 - t);
+        ctx.strokeStyle = '#ffe0ae';
+        ctx.lineWidth = 6 * (1 - t) + 1;
+        ctx.beginPath();
+        ctx.arc(tx, ty, 20 + 74 * (1 - (1 - t) * (1 - t)), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
       }
       ctx.save();
       ctx.translate(Math.max(12, Math.min(w - 12, px)), Math.max(12, Math.min(h - 12, py)));
       ctx.rotate(Math.PI / 4);
       ctx.fillStyle = '#a3e0d5';
-      ctx.fillRect(-4, -4, 8, 8);
+      ctx.fillRect(-5, -5, 10, 10);
       ctx.restore();
+      ctx.font = '500 26px sans-serif';
+      ctx.lineJoin = 'round';
+      for (const [star, x, y, selected] of names) {
+        const name = GameLocale.text(star.name),
+          wide = ctx.measureText(name).width,
+          left = x + 30 + wide > w - 8 ? x - 30 - wide : x + 30,
+          base = Math.max(28, Math.min(h - 10, y + 9));
+        ctx.strokeStyle = '#071119e0';
+        ctx.lineWidth = 7;
+        ctx.strokeText(name, left, base);
+        ctx.fillStyle = selected ? '#ffdfb0' : '#b9cbc8';
+        ctx.fillText(name, left, base);
+      }
     };
+    // The bar with the chosen world, and what is known about it.
     const detail = () => {
       const def = u.get(selection),
         hits = u.hits(selection),
@@ -6670,24 +6804,23 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
         : u.surfaceReady(selection)
           ? def.surfaceDescription || (u.knownResidentWorld(selection) && K.SurfaceMeta?.[selection]?.about) || '구름층에서 파괴정으로 갈아탈 수 있습니다.'
           : '지금은 궤도 탐사와 모선 포격만 가능합니다.';
-      GameLocale.setHTML($('atlasDetail'), `<div><strong>${esc(u.displayName(selection))}</strong><span>${esc(def.id)} · ${esc(def.typeName)} · ${K.formatDistance(s.distance(def))}</span></div><p class="${gone ? 'lostText' : ''}">${esc(subtitle)}</p>${u.knownResidentWorld(selection) && !gone ? '<p>주민 거주 확인</p>' : ''}${u.named(selection) ? `<p class="text">관측 명명 — ${esc(def.name)}</p>` : ''}${u.scan(selection) ? `<p class="text">${u.scanLines(selection).slice(0, u.scan(selection)).map(esc).join('<br>')}</p>` : ''}<div class="fractureDots" aria-label="${hits}회 명중">${[0, 1, 2, 3, 4].map(n => `<i class="${n < hits ? 'on' : ''}"></i>`).join('')}</div>`);
-      $('panel')
-        .querySelectorAll('[data-surface]')
-        .forEach(b => b.classList.toggle('active', b.dataset.surface === selection));
+      GameLocale.setHTML($('atlasName'), `${swatch(def)}<div><strong>${esc(u.displayName(selection))}</strong><small>${esc(def.id)} · ${esc(def.typeName)} · ${K.formatDistance(s.distance(def))}</small></div>`);
+      GameLocale.setHTML($('atlasFacts'), `<p class="${gone ? 'lostText' : ''}">${esc(subtitle)}</p>${u.knownResidentWorld(selection) && !gone ? '<p>주민 거주 확인</p>' : ''}${u.named(selection) ? `<p>관측 명명 — ${esc(def.name)}</p>` : ''}${u.scan(selection) ? `<p>${u.scanLines(selection).slice(0, u.scan(selection)).map(esc).join('<br>')}</p>` : ''}<div class="fractureDots" aria-label="${hits}회 명중">${[0, 1, 2, 3, 4].map(n => `<i class="${n < hits ? 'on' : ''}"></i>`).join('')}</div>`);
       GameLocale.setText($('atlasOrbit'), gone ? '잔해 지대로 항해 ↗' : def.gentle ? '궤도로 항해 ↗' : '포격 궤도로 항해 ↗');
       $('atlasSky').classList.toggle('hidden', gone);
-      if (u.sites.has(selection) && !gone) {
-        const site = document.createElement('button');
-        site.className = 'secondary';
-        site.id = 'atlasSite';
-        GameLocale.setText(site, '거주지 착륙 지점으로 항해 ↗');
-        site.onclick = () => go('sky', true);
-        $('atlasDetail').append(site);
+      $('atlasSite').classList.toggle('hidden', gone || !u.sites.has(selection));
+    };
+    const mark = () => {
+      for (const b of $('planetList').querySelectorAll('[data-planet]')) {
+        const on = b.dataset.planet === selection;
+        b.classList.toggle('selected', on);
+        b.setAttribute('aria-pressed', on);
       }
     };
     const list = () => {
-      const query = $('atlasSearch').value.trim().toLowerCase();
-      let defs = query
+      const query = $('atlasSearch').value.trim().toLowerCase(),
+        here = !query && tab === 'here';
+      const defs = query
         ? u.planets
             .filter(p =>
               [p.name, p.typeName, u.named(p.id) ? p.trueName : '', p.id]
@@ -6696,35 +6829,68 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
                 .includes(query),
             )
             .slice(0, 40)
-        : sys.planets;
-      GameLocale.setText($('systemName'), query ? '검색 결과' : sys.name + ' 항성계');
-      GameLocale.setHTML($('planetList'), defs.length
-        ? defs
-            .map(
-              p =>
-                `<button class="planetCard ${p.id === selection ? 'selected' : ''} ${u.destroyed(p.id) ? 'annihilated' : ''}" data-planet="${p.id}"><span class="planetSwatch kind-${p.kind}" style="--planet:${p.color}"></span><span><b>${esc(u.displayName(p.id))}</b><small>${esc(u.label(p.id))}</small></span>${u.destroyed(p.id) ? '<em>×</em>' : ''}</button>`,
-            )
-            .join('')
-        : '<p class="text">해당 이름의 행성이 없습니다.</p>');
-      $('planetList')
-        .querySelectorAll('[data-planet]')
-        .forEach(
-          b =>
-            (b.onclick = () => {
-              selection = b.dataset.planet;
-              sys = u.systems[u.get(selection).systemIndex];
-              list();
-            }),
-        );
+        : here ? sys.planets : lists.find(([id]) => id === tab)[2];
+      for (const b of $('atlasTabs').children) {
+        if (b.dataset.tab === 'here') GameLocale.setText(b.firstChild, sys.name + ' 항성계');
+        b.setAttribute('aria-selected', !query && b.dataset.tab === tab);
+      }
+      const note = query
+        ? `<p>${defs.length ? '검색 결과' : '해당 이름의 행성이 없습니다.'}</p>`
+        : tab === 'lead'
+          ? (offer ? '' : sweepHead('')) + (tally.length ? `<p class="tally">${tally.map(([kind, n]) => `<span><i class="traceDot ${kind}"></i>${K.Universe.TRACE[kind]} ${n}곳</span>`).join('')}</p>` : offer ? '<p>잡힌 흔적을 모두 확인했습니다.</p>' : '')
+          : tab === 'people' && !defs.length ? '<p>주민 행성에 착륙하거나 정밀 스캔 4단계 또는 실험으로 거주지를 확인하세요.</p>' : '';
+      GameLocale.setHTML($('atlasNote'), note);
+      if ($('atlasSweep')) $('atlasSweep').onclick = () => {
+        ui.close();
+        s.startSweep();
+      };
+      GameLocale.setHTML($('planetList'), defs
+        .map(p => {
+          const gone = u.destroyed(p.id),
+            // under its own star a world says what it is like to go there; anywhere else, how far off it is
+            line = here
+              ? esc(u.label(p.id).split(' · ').filter(t => t !== '스캔 0/5').join(' · '))
+              : `${esc(p.typeName)} <span>· ${far(s.distance(p))}</span>`;
+          return `<button class="planetCard${gone ? ' annihilated' : ''}" data-planet="${p.id}">${swatch(p)}<span><b>${tab === 'lead' && !query ? `<i class="traceDot ${u.trace(p.id)}"></i>` : ''}${esc(u.displayName(p.id))}</b><small>${line}</small></span>${gone ? '<em>×</em>' : ''}</button>`;
+        })
+        .join(''));
+      $('planetList').classList.remove('dealt');
+      $('planetList').scrollTop = 0;
+      mark();
       detail();
       draw();
     };
-    chart.onclick = e => {
+    // Brings what was just touched out from under the bar.
+    const reveal = el => {
+      const bar = $('atlasBar'),
+        hidden = getComputedStyle(bar).position.includes('sticky') ? el.getBoundingClientRect().bottom + 8 - bar.getBoundingClientRect().top : 0;
+      if (hidden > 0) $('panel').scrollTop += hidden;
+    };
+    const choose = id => {
+      selection = id;
+      const home = u.systems[u.get(id).systemIndex];
+      if (home !== sys) {
+        sys = home;
+        for (const b of $('atlasTabs').children) if (b.dataset.tab === 'here') GameLocale.setText(b.firstChild, sys.name + ' 항성계');
+      }
+      mark();
+      detail();
+      draw();
+      replay($('atlasBar'), 'lit');
+      reveal($('planetList').querySelector('.selected') || $('planetList'));
+    };
+    const ripple = () => {
+      if (!chart.isConnected) return;
+      draw();
+      if (performance.now() - touched < 640) requestAnimationFrame(ripple);
+    };
+    const starAt = e => {
       const r = chart.getBoundingClientRect(),
-        x = ((e.clientX - r.left) / r.width) * chart.width,
-        y = ((e.clientY - r.top) / r.height) * chart.height;
+        k = chart.width / r.width,
+        x = (e.clientX - r.left) * k,
+        y = (e.clientY - r.top) * k;
       let nearest = null,
-        d = Infinity;
+        d = 34 * k;
       for (const star of u.systems) {
         const p = map(star.position),
           dist = Math.hypot(p[0] - x, p[1] - y);
@@ -6733,12 +6899,33 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
           nearest = star;
         }
       }
-      if (nearest && d < 60) {
-        sys = nearest;
-        selection = sys.planets[0].id;
-        $('atlasSearch').value = '';
-        list();
-      }
+      return nearest;
+    };
+    chart.onclick = e => {
+      const star = starAt(e);
+      if (!star) return;
+      sys = star;
+      if (u.get(selection).systemIndex !== star.index) selection = (star.planets.find(p => !u.destroyed(p.id)) || star.planets[0]).id;
+      tab = 'here';
+      $('atlasSearch').value = '';
+      list();
+      touched = performance.now();
+      ripple();
+      replay($('planetList'), 'dealt');
+      replay($('atlasBar'), 'lit');
+      reveal($('planetList'));
+    };
+    chart.onpointermove = e => {
+      const star = e.pointerType === 'mouse' ? starAt(e) : null;
+      if (star === under) return;
+      under = star;
+      chart.style.cursor = star ? 'pointer' : '';
+      draw();
+    };
+    chart.onpointerleave = () => {
+      if (!under) return;
+      under = null;
+      draw();
     };
     const go = (mode, settlement = false) => {
       u.landingTarget = settlement ? selection : '';
@@ -6748,33 +6935,31 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
     };
     $('atlasOrbit').onclick = () => go('orbit');
     $('atlasSky').onclick = () => go('sky');
+    $('atlasSite').onclick = () => go('sky', true);
     $('atlasDrift').onclick = () => {
       const alive = u.planets.filter(p => !u.destroyed(p.id));
       const pool = alive.length ? alive : u.planets;
       selection = pool[Math.floor(Math.random() * pool.length)].id;
       go('orbit');
     };
-    $('panel')
-      .querySelectorAll('[data-surface]')
-      .forEach(
-        b =>
-          (b.onclick = () => {
-            selection = b.dataset.surface;
-            sys = u.systems[u.get(selection).systemIndex];
-            $('atlasSearch').value = '';
-            list();
-            $('atlasSky').scrollIntoView({ block: 'nearest' });
-          }),
-      );
-    if ($('atlasSweep')) $('atlasSweep').onclick = () => {
-      ui.close();
-      s.startSweep();
+    $('planetList').onclick = e => {
+      const card = e.target.closest('[data-planet]');
+      if (card) choose(card.dataset.planet);
+    };
+    $('atlasTabs').onclick = e => {
+      const b = e.target.closest('[data-tab]');
+      if (!b) return;
+      tab = b.dataset.tab;
+      $('atlasSearch').value = '';
+      list();
+      replay($('planetList'), 'dealt');
     };
     $('atlasSearch').oninput = list;
     $('closeAtlas').onclick = () => {
       if (selection !== u.selectedId) s.select(selection);
       ui.close();
     };
+    fit();
     list();
     // A phone that restarts its GPU in the background wipes what was drawn on this canvas.
     document.removeEventListener('visibilitychange', this.redrawAtlas);
@@ -6785,7 +6970,12 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
         setTimeout(draw, 600); // the wipe can come just after the return
       }
     }));
-    if (focusId) $('atlasSky').scrollIntoView({ block: 'nearest' });
+    window.removeEventListener('resize', this.refitAtlas);
+    window.addEventListener('resize', (this.refitAtlas = () => {
+      if (!chart.isConnected) return window.removeEventListener('resize', this.refitAtlas);
+      fit();
+      draw();
+    }));
   };
 })((window.KO ||= {}));
 
@@ -7489,6 +7679,7 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
       this.yaw = game.save.data.space.yaw;
       this.pitch = game.save.data.space.pitch;
       this.velocity = [0, 0, 0];
+      this.spin = [0, 0]; // how fast the autopilot is turning the view
       this.auto = false;
       this.warp = false;
       this.warpAmount = 0;
@@ -7893,6 +8084,7 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
         return;
       }
       this.arrivalAxes = null;
+      this.spin = [0, 0];
       if (mode) this.universe.select(this.target.id, mode);
       this.auto = true;
       this.warp = false;
@@ -7932,39 +8124,98 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
           ? this.target.radius * 3 + 360
           : this.holdAltitude;
     }
+    /* The way to the destination, bent round whatever stands in it: the world being left, others on the route, the star.
+     * It bends by no more than it has to, so it never jumps. Where a world's berth begins the bend is nothing; from there
+     * it grows, down to a climb away from the surface. (Two rules that took turns here once shook the whole ship.) */
+    route(goal, from = this.position, only = null) {
+      const delta = M.sub(goal.position, from),
+        total = M.len(delta) || 1;
+      let way = M.mul(delta, 1 / total),
+        bent = false;
+      const bend = (centre, radius, wide) => {
+        const rel = M.sub(centre, from),
+          along = M.dot(rel, way);
+        if (along > total) return;
+        const dist = M.len(rel) || 1,
+          berth = Math.max(radius + 60, Math.min(wide, M.dist(centre, goal.position) - goal.radius - 200));
+        if (dist > berth && (along <= 0 || M.dot(rel, rel) - along * along >= berth * berth)) return;
+        const inward = M.mul(rel, 1 / dist),
+          cos = M.clamp(M.dot(way, inward), -1, 1),
+          least = dist > berth
+            ? Math.asin(berth / dist)
+            : Math.PI / 2 + 0.6 * M.clamp((berth - dist) / (berth - radius), 0, 1);
+        if (Math.acos(cos) >= least) return;
+        let side = M.sub(way, M.mul(inward, cos));
+        if (M.len(side) < 1e-4) side = M.cross(inward, Math.abs(inward[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]);
+        way = M.add(M.mul(inward, Math.cos(least)), M.mul(M.norm(side), Math.sin(least)));
+        bent = true;
+      };
+      if (!only) {
+        const star = this.universe.systems[goal.systemIndex];
+        bend(star.position, star.starRadius, star.starRadius * 2.2);
+      }
+      for (const def of only ? [only] : this.universe.planets)
+        if (def.id !== goal.id && !this.universe.destroyed(def.id)) bend(def.position, def.radius, def.radius * 2 + 4000);
+      return { way, bent };
+    }
+    /* Where to look: the direction the destination will have once the ship is clear of the world it is leaving. Looking
+     * there from the start, the view turns once and has nothing to make up for on the way round. */
+    outlook(goal) {
+      const near = this.nearestDef;
+      let p = this.position;
+      if (near && near.id !== goal.id && M.dist(p, near.position) < near.radius * 3 + 6000) {
+        let step = 0,
+          way = null;
+        for (let i = 0; i < 70; i++) {
+          const here = this.route(goal, p, near);
+          if (!here.bent) break;
+          way = here.way;
+          step = M.dist(p, near.position) * 0.25;
+          p = M.add(p, M.mul(way, step));
+        }
+        // the last step went past the place where the way comes clear: halve back to it
+        if (way) for (let i = 0; i < 9; i++) {
+          step /= 2;
+          p = M.add(p, M.mul(way, this.route(goal, p, near).bent ? step : -step));
+        }
+      }
+      return M.norm(M.sub(goal.position, p));
+    }
+    // Turns the view towards a heading: gently into the turn, no faster than a calm sweep, gently out, never past it.
+    turnTo(heading, dt) {
+      const flat = Math.hypot(heading[0], heading[2]),
+        soft = 0.7,
+        top = 1.35 * soft,
+        w = 2 / soft,
+        x = w * dt,
+        ease = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+      const left = [
+        // looking almost straight up or down, which way is ahead means little
+        M.angle(this.yaw, Math.atan2(-heading[0], -heading[2])) * M.smooth(0.02, 0.15, flat),
+        Math.atan2(heading[1], flat) - this.pitch,
+      ];
+      const step = left.map((l, i) => {
+        const off = M.clamp(-l, -top, top),
+          push = (this.spin[i] + w * off) * dt;
+        this.spin[i] = (this.spin[i] - w * push) * ease;
+        return (off + push) * ease - off;
+      });
+      this.yaw += step[0];
+      this.pitch += step[1];
+    }
     flyAuto(dt) {
       const def = this.target,
-        delta = M.sub(def.position, this.position),
-        gap = this.distance() - this.holdDistance();
-      let aimPoint = def.position;
-      const departing = this.nearestDef && this.nearestDef.id !== def.id && this.nearestAltitude < 1400;
-      if (departing) {
-        const n = M.norm(M.sub(this.position, this.nearestDef.position));
-        aimPoint = M.add(this.nearestDef.position, M.mul(n, this.nearestDef.radius + 2800));
-      }
-      // Avoid blocking worlds on the route, rather than tunnelling through them during warp.
-      const direction = M.norm(delta),
-        total = M.len(delta);
-      for (const obstacle of departing ? [] : this.universe.planets) {
-        if (obstacle.id === def.id || this.universe.destroyed(obstacle.id)) continue;
-        const rel = M.sub(obstacle.position, this.position),
-          along = M.dot(rel, direction),
-          clearance = obstacle.radius + 180;
-        if (along < 0 || along > Math.min(total, 30000) || M.len(M.sub(rel, M.mul(direction, along))) > clearance)
-          continue;
-        let side = M.cross(direction, [0, 1, 0]);
-        if (M.len(side) < 0.1) side = [1, 0, 0];
-        side = M.norm(side);
-        aimPoint = M.add(obstacle.position, M.mul(side, clearance * 2.5));
-        break;
-      }
-      const aim = M.aim(this.position, aimPoint),
-        dir = M.norm(M.sub(aimPoint, this.position));
-      this.yaw += M.angle(this.yaw, aim.yaw) * (1 - Math.exp(-1.7 * dt));
-      this.pitch = M.damp(this.pitch, aim.pitch, 1.7, dt);
-      const nearLimit = Math.max(210, (this.nearestAltitude - 800) * 1.3);
-      const speed = M.clamp(gap * 0.95, -Math.min(2000, nearLimit), Math.min(650000, nearLimit));
-      this.velocity = this.velocity.map((v, i) => M.damp(v, dir[i] * speed, 3.2, dt));
+        gap = this.distance() - this.holdDistance(),
+        ahead = this.outlook(def),
+        way = this.route(def).way;
+      this.turnTo(ahead, dt);
+      const near = this.nearestDef,
+        leaving = near ? M.dot(way, M.norm(M.sub(this.position, near.position))) * Math.sign(gap || 1) : 1,
+        nearLimit = Math.max(210, M.lerp((this.nearestAltitude - 800) * 1.3, (this.nearestAltitude + 160) * 1.3, M.smooth(-0.3, 0.1, leaving)));
+      // First the turn, then the going.
+      const speed = M.clamp(gap * 0.95, -Math.min(2000, nearLimit), Math.min(650000, nearLimit)) *
+        M.smooth(0.3, 0.92, M.dot(M.dir(this.yaw, this.pitch), ahead));
+      this.velocity = this.velocity.map((v, i) => M.damp(v, way[i] * speed, 3.2, dt));
       if (Math.abs(gap) < 0.7 && M.len(this.velocity) < 1.1) {
         this.velocity = [0, 0, 0];
         this.auto = false;
@@ -8140,11 +8391,12 @@ body:not([data-mode=space]) #touchScan,body:not([data-mode=space]) #spaceTags,bo
       }
       if (w.t < SWEEP_TIME || w.pings.length) return;
       this.sweepRun = null;
+      this.sweepNews = true; // the chart opens on what was found, once
       u.finishSweep();
       const c = w.counts;
       this.game.audio.sweepDone();
       this.game.ui.toast('광역 스캔 완료',
-        '정주 흔적 ' + c.settled + '곳 · 생체 반응 ' + c.bio + '곳 · 이상 반응 ' + c.anomaly + '곳. 성도 맨 앞에 모아 두었습니다.', 8);
+        '정주 흔적 ' + c.settled + '곳 · 생체 반응 ' + c.bio + '곳 · 이상 반응 ' + c.anomaly + '곳. 성도의 ‘흔적’에 모아 두었습니다.', 8);
     }
     relicTick(dt, background) {
       const u = this.universe,
