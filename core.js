@@ -2080,6 +2080,7 @@ void main(){vec2 p=uv;vec3 c=uSoft>.5?mix(soften(p),vec3(.024),between()):textur
       this.onPause = () => {};
       this.cleanup = [];
       this.contacts = new Map();
+      this.aimReleases = []; // successful canvas releases since the last update, including taps between frames
       this.aimPointer = null;
       this.movePointer = null;
       this.stickOrigin = [0, 0];
@@ -2153,6 +2154,7 @@ void main(){vec2 p=uv;vec3 c=uSoft>.5?mix(soften(p),vec3(.024),between()):textur
       this.on(window, 'mouseup', e => {
         if (e.sourceCapabilities?.firesTouchEvents) return;
         if (e.button === 0) {
+          if (this.enabled && this.mouseFire) this.pressed.add('FireRelease');
           this.mouseFire = false;
           this.syncFire();
         }
@@ -2302,6 +2304,10 @@ void main(){vec2 p=uv;vec3 c=uSoft>.5?mix(soften(p),vec3(.024),between()):textur
         if (e.pointerId === this.movePointer) this.moveStick(e);
         return;
       }
+      if (contact.el === this.canvas && contact.role === 'aim') {
+        const x = e.clientX - contact.x0, y = e.clientY - contact.y0;
+        contact.travel2 = Math.max(contact.travel2 || 0, x * x + y * y);
+      }
       const dx = e.clientX - contact.x, dy = e.clientY - contact.y;
       if (!dx && !dy) return;
       if (!contact.dragged) {
@@ -2326,7 +2332,11 @@ void main(){vec2 p=uv;vec3 c=uSoft>.5?mix(soften(p),vec3(.024),between()):textur
       const contact = this.contacts.get(e.pointerId);
       if (!contact) return;
       const completed = e.type === 'pointerup' && this.enabled;
-      if (completed) this.moveContact(e, contact);
+      if (completed) {
+        this.moveContact(e, contact);
+        if (contact.el === this.canvas && contact.role === 'aim') this.aimReleases.push(contact);
+        if (contact.field === 'touchFire') this.pressed.add('FireRelease');
+      }
       this.contacts.delete(e.pointerId);
       if (this.aimPointer === e.pointerId) this.aimPointer = null;
       if (this.movePointer === e.pointerId) this.releaseStick();
@@ -2449,10 +2459,12 @@ void main(){vec2 p=uv;vec3 c=uSoft>.5?mix(soften(p),vec3(.024),between()):textur
       return w;
     }
     end() {
+      this.aimReleases.length = 0;
       this.pressed.clear();
     }
     clear() {
       const contacts = [...this.contacts];
+      this.aimReleases.length = 0;
       this.contacts.clear();
       this.aimPointer = null;
       this.keys.clear();
@@ -4212,11 +4224,16 @@ void main(){vec2 p=uv;vec3 c=uSoft>.5?mix(soften(p),vec3(.024),between()):textur
     get sweepStale() {
       return this.sweep < this.sweepGen;
     }
+    // A visit to the old, empty world with this number did not reveal its new surface.
+    visitedSurface(id) {
+      const def = this.get(id);
+      return def?.gentle ? def.met() : this.save.data.visited.includes(id);
+    }
     // What is known of a world's trace: from a sweep, from a precision scan that got as far as its cities, or from
     // having been down there. null: not known yet.
     traceKnown(id) {
       if (this.sweep && this.sweep >= (K.SurfaceMeta?.[id]?.since || 1)) return this.trace(id);
-      if (this.scan(id) >= 4 || this.save.data.visited.includes(id)) return this.trace(id);
+      if (this.scan(id) >= 4 || this.visitedSurface(id)) return this.trace(id);
       return null;
     }
     // Worlds a sweep has marked and nobody has been to or scanned yet.
@@ -4224,7 +4241,7 @@ void main(){vec2 p=uv;vec3 c=uSoft>.5?mix(soften(p),vec3(.024),between()):textur
       return this.planets.filter(p => {
         const t = this.traceKnown(p.id);
         return t && t !== 'none' && !this.destroyed(p.id) && !this.knownResidentWorld(p.id) &&
-          !(t !== 'settled' && this.save.data.visited.includes(p.id));
+          !(t !== 'settled' && this.visitedSurface(p.id));
       });
     }
     finishSweep() {
@@ -4793,12 +4810,18 @@ void main(){vec2 p=uv;vec3 c=uSoft>.5?mix(soften(p),vec3(.024),between()):textur
     }
     const seen = out.visited || [],
       rank = id => (id === ledger ? 1e6 : seen.indexOf(id)),
-      waiting = [];
+      waiting = [], petRows = [];
     for (const id of Object.keys(states)) {
       const list = states[id]?.destroyed;
       if (!Array.isArray(list)) continue;
       let plain = list.filter(t => typeof t === 'string' && PLAIN.test(t)),
         rest = list.filter(t => typeof t === 'string' && !PLAIN.test(t) && !t.startsWith('q-'));
+      // Never let optional PURR details crowd out existing saves or the total.
+      if (id === 'p0002') {
+        const row = /^pc[0-9a-z]{3}[0-9a-w]{1,11}$/;
+        for (const token of plain) if (row.test(token)) petRows.push(token);
+        plain = plain.filter(t => !row.test(t));
+      }
       if (form >= 2) {
         states[id].destroyed = rest.some(t => t.startsWith('hold-')) ? ['hold-', ...plain] : plain;
         continue;
@@ -4845,6 +4868,11 @@ void main(){vec2 p=uv;vec3 c=uSoft>.5?mix(soften(p),vec3(.024),between()):textur
         }
         n = Math.floor(Math.min(n * 0.95, (n * (free - end.length)) / (full.length - end.length || 1)));
       }
+    }
+    if (form < LAST_FORM && petRows.length) {
+      const list = states.p0002.destroyed;
+      const free = Math.min(MOST - list.length, Math.floor(room / 19));
+      if (free > 0) list.push(...petRows.sort().slice(0, free));
     }
     return out;
   }
@@ -7396,15 +7424,16 @@ html[lang=ko] .atlasPanel{word-break:keep-all}
         u = this.game.universe,
         def = s.aimedPlanet();
       this.lock = def;
+      if (def?.gentle)
+        return { ok: false, message: def.met() ? '이 행성에는 쏠 수 없습니다. 내려가서 쓰다듬을 수만 있습니다.' : '이 행성에는 쏠 수 없습니다. 내려가 볼 수만 있습니다.' };
       if (s.warp || M.len(s.velocity) > 1500) return { ok: false, message: '도약을 멈추면 무장이 연결됩니다.' };
+      if (!def && s.target?.gentle) return { ok: false, message: '구름층에서 파괴정으로 갈아탈 수 있습니다.' };
       if (!def) return { ok: false, message: '행성을 바라보고 미사일을 길게 누르세요.' };
       if (u.destroyed(def.id)) return { ok: false, message: '이미 소멸한 행성입니다.' };
       const d = M.dist(s.position, def.position) - def.radius;
       if (d > this.maxRange) return { ok: false, message: '미사일 사거리 밖 · 포격 궤도로 접근하세요.' };
       if (d < def.radius * 0.45 + 120)
         return { ok: false, message: '너무 가깝습니다 · S로 물러나거나 성도에서 포격 궤도를 선택하세요.' };
-      if (def.gentle)
-        return { ok: false, message: def.met() ? '이 행성에는 쏠 수 없습니다. 내려가서 쓰다듬을 수만 있습니다.' : '이 행성에는 쏠 수 없습니다. 내려가 볼 수만 있습니다.' };
       if (def.living) return { ok: true, def, message: def.name + ' · 탄두 조준' };
       const hits = u.hits(def.id), committed = hits + this.missiles.filter(m => m.def.id === def.id).length;
       if (committed >= 5) return { ok: false, message: '최종 탄두 비행 중' };
@@ -7523,7 +7552,7 @@ html[lang=ko] .atlasPanel{word-break:keep-all}
     }
     fire(def) {
       // Only update() is bound to player input; this method remains deterministic for tests.
-      if (this.game.universe.destroyed(def.id)) return false;
+      if (def.gentle || this.game.universe.destroyed(def.id)) return false;
       this.lastSide *= -1;
       const s = this.space,
         forward = M.dir(s.yaw, s.pitch),
@@ -8094,7 +8123,7 @@ html[lang=ko] .atlasPanel{word-break:keep-all}
         this.universe.destroyed(this.target.id)
           ? '사라진 행성의 잔해 지대로 향합니다.'
           : this.universe.navMode === 'orbit'
-            ? '미사일을 쏠 수 있는 궤도에서 정박합니다.'
+            ? this.target.gentle ? this.target.surfaceDescription : '미사일을 쏠 수 있는 궤도에서 정박합니다.'
             : '구름층까지 접근합니다. 자리에서 일어나도 항해는 계속됩니다.',
         4,
       );
@@ -8227,7 +8256,9 @@ html[lang=ko] .atlasPanel{word-break:keep-all}
             ? this.universe.surfaceReady(def.id)
               ? '파괴정 출격을 누르거나 격납고에서 탑승하세요.'
               : '이 행성의 표면은 아직 미개방입니다. 다른 곳으로 떠나거나 궤도에서 포격할 수 있습니다.'
-            : '행성을 바라보고 미사일을 길게 누르세요. 쏘지 않고 지나쳐도 됩니다.',
+            : def.gentle
+              ? '성도에서 창공까지 접근을 선택하거나 모선으로 구름층까지 비행하세요.'
+              : '행성을 바라보고 미사일을 길게 누르세요. 쏘지 않고 지나쳐도 됩니다.',
           6,
         );
       }

@@ -3,7 +3,7 @@
  * Nothing here can be cut, seized, shot or run over. The ship puts its guns away and reaches out a hand.
  * The cats are somebody's own drawing. Every line on them is that drawing: its brush dots are kept below, and the bodies are
  * modelled to its outline. Far cats are the drawing itself, near ones the body with the drawing's lines laid on it.
- * Save contract (planetStates.p0002.destroyed): "pet-<n>" how many have been stroked so far (base 36) · nothing else */
+ * Save contract (planetStates.p0002.destroyed): "pet-<n>" total so far (base 36) · optional numbered pc records identify individual cats */
 (function (K) {
   'use strict';
   const { M, group } = K,
@@ -1003,8 +1003,7 @@ void main(){
   class Herd {
     constructor(low = false) {
       groundMesh();
-      this.low = low;
-      this.range = low ? 16 : 21; // metres within which they are alive to the ship
+      this.setQuality(low);
       const rng = M.rand(20260223),
         at = [],
         gold = PI * (3 - Math.sqrt(5)),
@@ -1032,7 +1031,8 @@ void main(){
       this.grid = new Int32Array(CELLS * CELLS);
       this.head = new Int32Array(6 * TILE_N * TILE_N).fill(-1);
       this.cards = new Float32Array(n * CARD_FLOATS);
-      this.dirty = [];
+      this.tiles = new Uint8Array(this.head.length);
+      this.cardsDirty = true;
       this.act = [];
       this.heard = []; // what there is to hear: [kind, cat, loudness]
       this.rng = rng;
@@ -1052,7 +1052,6 @@ void main(){
         this.tall[i] = (face ? 0.5 : 1.52) * s;
         this.rad[i] = (face ? 0.44 : 0.55) * s;
         this.enter(i, this.tileOf(u[0], u[1], u[2]));
-        this.card(i);
       }
       this.centers = new Float32Array(this.head.length * 3);
       for (let f = 0; f < 6; f++)
@@ -1090,19 +1089,42 @@ void main(){
       else this.head[this.cell[i]] = q;
       if (q >= 0) this.prev[q] = p;
     }
-    // where it stands, for the buffer of those that only the shader looks after
-    card(i) {
-      const o = i * CARD_FLOATS,
-        r = R + this.g[i],
-        c = this.cards;
-      c[o] = this.ux[i] * r;
-      c[o + 1] = this.uy[i] * r;
-      c[o + 2] = this.uz[i] * r;
-      c[o + 3] = this.live[i] ? 0 : this.size[i];
-      c[o + 4] = this.seed[i];
-      c[o + 5] = this.kind[i];
-      c[o + 6] = -9;
-      c[o + 7] = this.love[i] > 0 ? 1 : 0;
+    setQuality(low) {
+      this.low = low;
+      this.range = low ? 16 : 21;
+    }
+    // The shader still clips the exact horizon. Pack only tiles that could reach it,
+    // in the original cat order, so coplanar tufts keep the same depth tie-break.
+    // Tile corners are < 6 m from the centre. Allow another metre for camera drift
+    // and half a metre of horizon growth before refreshing this buffer.
+    farCards(E, crowd, up, angle) {
+      const last = crowd.up;
+      if (!this.cardsDirty && last && crowd.owner === this && angle <= crowd.angle + 0.5 / R &&
+          M.dot(up, last) >= Math.cos(1 / R)) return crowd.count;
+      const [x, y, z] = up, limit = Math.cos(angle + 8 / R),
+        C = this.centers, tiles = this.tiles, c = this.cards;
+      for (let j = 0, k = 0; j < tiles.length; j++, k += 3)
+        tiles[j] = C[k] * x + C[k + 1] * y + C[k + 2] * z >= limit;
+      let o = 0;
+      for (let i = 0; i < this.n; i++) {
+        if (this.live[i] || !tiles[this.cell[i]]) continue;
+        const r = R + this.g[i];
+        c[o++] = this.ux[i] * r;
+        c[o++] = this.uy[i] * r;
+        c[o++] = this.uz[i] * r;
+        c[o++] = this.size[i];
+        c[o++] = this.seed[i];
+        c[o++] = this.kind[i];
+        c[o++] = -9;
+        c[o++] = this.love[i] > 0 ? 1 : 0;
+      }
+      crowd.count = o / CARD_FLOATS;
+      E.fill(crowd, c, crowd.count);
+      crowd.owner = this;
+      crowd.up = up;
+      crowd.angle = angle;
+      this.cardsDirty = false;
+      return crowd.count;
     }
     wake(i, U, X) {
       this.live[i] = 1;
@@ -1124,14 +1146,12 @@ void main(){
       this.fy[i] = y / l;
       this.fz[i] = z / l;
       this.soil[i] = shadeOf(this.ux[i], this.uy[i], this.uz[i]);
-      this.card(i);
-      this.dirty.push(i);
+      this.cardsDirty = true;
     }
     sleep(i) {
       this.live[i] = 0;
       this.h[i] = 0;
-      this.card(i);
-      this.dirty.push(i);
+      this.cardsDirty = true;
     }
     // who is near enough to the ship to be alive to it
     muster({ U, X }) {
@@ -1687,12 +1707,7 @@ void main(){
         m = globe.matrix,
         H = w.herd,
         expose = (engine.look || K.LOOK)[0];
-      if (!E.ready()) {
-        const c = TINT.sky.slice(3, 6).map(v => -Math.log(1 - Math.min(v, 0.962)) / expose);
-        gl.clearColor(c[0], c[1], c[2], 1);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        return;
-      }
+      if (!E.ready()) return; // context lost after the frame's readiness check
       this.gather(engine, m);
       // the sun keeps its place in the sky, wherever on the ball the ship is: here it is always day
       const turn = M.compose([0, 0, 0], [0, globe.skyYaw, 0]),
@@ -1750,20 +1765,12 @@ void main(){
       const alt = Math.hypot(cam.p[0] - m[12], cam.p[1] - m[13], cam.p[2] - m[14]),
         U = M.norm(M.sub(cam.p, [m[12], m[13], m[14]])),
         up = [m[0] * U[0] + m[1] * U[1] + m[2] * U[2], m[4] * U[0] + m[5] * U[1] + m[6] * U[2], m[8] * U[0] + m[9] * U[1] + m[10] * U[2]],
-        facing = [...up, Math.cos(Math.acos(Math.min(1, R / Math.max(R, alt))) + 0.27)],
-        crowd = E.quads('crowd', CARD_BOX);
-      if (crowd.owner !== H) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, crowd.inst);
-        gl.bufferData(gl.ARRAY_BUFFER, H.cards, gl.DYNAMIC_DRAW);
-        crowd.owner = H;
-        H.dirty.length = 0;
-      } else if (H.dirty.length) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, crowd.inst);
-        for (const i of H.dirty) gl.bufferSubData(gl.ARRAY_BUFFER, i * CARD_FLOATS * 4, H.cards, i * CARD_FLOATS, CARD_FLOATS);
-        H.dirty.length = 0;
-      }
+        angle = Math.acos(Math.min(1, R / Math.max(R, alt))) + 0.27,
+        facing = [...up, Math.cos(angle)],
+        crowd = E.quads('crowd', CARD_BOX),
+        count = H.farCards(E, crowd, up, angle);
       const ripple = H.ripple && [...H.ripple.n, H.ripple.t * WAVE];
-      drawCards(E, crowd, H.n, facing, 0.5, { ripple });
+      drawCards(E, crowd, count, facing, 0.5, { ripple });
       if (this.nears) {
         const s = E.quads('near', CARD_BOX);
         E.fill(s, this.near, this.nears);
@@ -1983,7 +1990,7 @@ void main(){
           oy = c.y - f.y,
           far = Math.hypot(ox, oy);
         if (f.on && !this.finger && !f.look) {
-          if (far > 10) f.look = true;
+          if (far > 10 || c.travel2 > 100) f.look = true;
           else if (f.t > 0.17 && f.cat >= 0) {
             this.finger = f;
             this.begin(f.cat);
@@ -1995,22 +2002,35 @@ void main(){
           turn = [turn[0] + (ox / far) * v, turn[1] + (oy / far) * v * 0.6];
         }
       }
+      // A missing contact can mean cancellation. Only an actual release can finish a pat.
+      const fireUp = input.take('FireRelease');
+      let fingerUp = false;
+      for (const c of real.aimReleases || []) {
+        const f = this.fingers.get(c);
+        if (f && f === this.finger) {
+          fingerUp = true;
+          continue;
+        }
+        if (this.cat >= 0 || c.travel2 > 100 || f?.look || f?.t >= 0.4) continue;
+        // A quick tap may begin and end between two updates.
+        const i = f ? f.cat : this.find(this.ray(c.x0, c.y0), 0.07);
+        if (i >= 0 && H.live[i]) {
+          this.begin(i);
+          this.linger = 0.95;
+        }
+      }
       for (const [c, f] of this.fingers) {
         if (seen.has(c)) continue;
         this.fingers.delete(c);
         if (this.finger === f) this.finger = null;
-        else if (f.on && !f.look && f.cat >= 0 && f.t < 0.4 && this.cat < 0) {
-          // a tap: one pat
-          this.begin(f.cat);
-          this.linger = 0.95;
-        }
       }
       if (real.mobile) {
         dx *= 0.7;
         dy *= 0.7;
       }
       const press = input.fire || !!this.finger;
-      if (press) this.linger = Math.max(this.linger, this.held ? 0.12 : 0.95);
+      if (press || (fireUp && !this.held)) this.linger = Math.max(this.linger, this.held ? 0.12 : 0.95);
+      else if (this.held && !fireUp && !fingerUp) this.linger = 0;
       this.held = press;
       this.linger -= dt;
       const on = this.linger > 0;
@@ -2021,7 +2041,7 @@ void main(){
         return [dx + turn[0], dy + turn[1]];
       }
       // flown off, or gone from among those that are awake: the arm is not that long
-      if (this.cat >= 0 && (!H.live[this.cat] || Math.hypot(H.la[this.cat], H.lc[this.cat]) > ARM + 1.2)) this.cat = NONE;
+      if (this.cat >= 0 && (!H.live[this.cat] || M.dist(this.crown(this.cat, 0, 0).p, this.game.engine.camera.p) > ARM + 1.2)) this.cat = NONE;
       if (this.cat < 0) {
         const i = this.find(this.ray(), 0.3);
         if (i >= 0) this.begin(i);
@@ -2212,7 +2232,7 @@ void main(){
     hud() {
       const ui = this.game.ui,
         world = this.planet,
-        near = this.aimAt >= 0;
+        near = !this.game.descent && this.aimAt >= 0;
       ui.context(this.cat < 0 && near ? '꾹 눌러 쓰다듬기' : '', near);
       ui.prompt('', false);
       ui.setArea(world.areaLabel, world.regionName);
@@ -2644,6 +2664,64 @@ void main(){
       'body.purr.falling #touchFire,body.purr.falling #controlHint{visibility:hidden}';
     document.head.append(st);
   }
+  // The seeded index stays with a cat as it moves. Keep the original total (older
+  // saves had no identities) and encode sorted gaps in the save's small alphabet.
+  // Each digit carries four bits and a continuation flag. 'w' extends a run.
+  const petRow = /^pc[0-9a-z]{3}[0-9a-w]{1,11}$/;
+  function rememberPets(flags) {
+    let text = '', next = 0;
+    const number = n => {
+      while (n >= 16) {
+        text += B36[16 + (n & 15)];
+        n >>>= 4;
+      }
+      text += B36[n];
+    };
+    for (let i = 0; i < flags.length; i++) {
+      if (!flags[i]) continue;
+      number(i - next);
+      let start = i;
+      while (flags[i + 1]) i++;
+      if (i - start > 2) {
+        text += 'w';
+        number(i - start);
+      } else text += '0'.repeat(i - start);
+      next = i + 1;
+    }
+    const rows = [];
+    for (let j = 0; j < text.length; j += 11)
+      rows.push('pc' + rows.length.toString(36).padStart(3, '0') + text.slice(j, j + 11));
+    return rows;
+  }
+  function restorePets(flags, saved, total) {
+    flags.fill(0);
+    const rows = saved.filter(t => typeof t === 'string' && petRow.test(t)).sort();
+    let next = 0, n = 0, shift = 0, run = false;
+    for (let j = 0; j < rows.length; j++) {
+      // A server copy can end early. Never interpret a later piece at the wrong offset.
+      if (parseInt(rows[j].slice(2, 5), 36) !== j) break;
+      for (const c of rows[j].slice(5)) {
+        if (c === 'w') {
+          if (shift || run || !next) return;
+          run = true;
+          continue;
+        }
+        const v = B36.indexOf(c);
+        n |= (v & 15) << shift;
+        if (v >= 16) {
+          if ((shift += 4) > 12) return;
+          continue;
+        }
+        const start = run ? next : next + n, end = run ? next + n : start + 1;
+        if (end > flags.length || end <= start || end - start > total) return;
+        flags.fill(1, start, end);
+        total -= end - start;
+        next = end;
+        n = shift = 0;
+        run = false;
+      }
+    }
+  }
   let herd = null; // the cats stay where they were between one visit and the next
   class Purr extends K.Surface {
     constructor(game, def) {
@@ -2666,10 +2744,12 @@ void main(){
       });
       this.gentle = true;
       this.number = def.number || def.name;
-      const saved = (this.state.destroyed || []).find(t => typeof t === 'string' && /^pet-[0-9a-z]{1,8}$/.test(t));
+      const tokens = Array.isArray(this.state.destroyed) ? this.state.destroyed : [];
+      const saved = tokens.find(t => typeof t === 'string' && /^pet-[0-9a-z]{1,8}$/.test(t));
       this.stroked = saved ? parseInt(saved.slice(4), 36) || 0 : 0;
-      this.keep(); // from here on it is known what lives here, and by which name to call it
+      this.surfaceShown = false; // construction alone must not reveal this world in a save
       this.initialize();
+      restorePets(this.herd.pet, tokens, this.stroked);
     }
     initialize() {
       const engine = this.game.engine;
@@ -2677,7 +2757,8 @@ void main(){
       this.globe = this.root.globe = newBall(this);
       this.root.ownSky = true;
       const low = engine.quality === 'low';
-      if (!herd || herd.low !== low) herd = new Herd(low);
+      if (!herd) herd = new Herd(low);
+      else herd.setQuality(low);
       this.herd = herd;
       for (const i of herd.act) herd.sleep(i);
       herd.act.length = 0;
@@ -2699,11 +2780,17 @@ void main(){
     }
     // Shapes, shaders and voices are made ready while the screen is still white.
     async prepare() {
-      const easel = Easel.of(this.game.engine),
-        until = performance.now() + 8000;
+      // Decode alongside modelling and shader compilation. Only audio is optional.
+      const voices = readTape();
       model();
-      while (!easel.ready() && performance.now() < until && !easel.gl.isContextLost()) await new Promise(r => setTimeout(r, 16));
-      await Promise.race([readTape(), new Promise(r => setTimeout(r, 3000))]);
+      await Promise.race([voices, new Promise(r => setTimeout(r, 3000))]);
+    }
+    readyToDraw() {
+      return Easel.of(this.game.engine).ready();
+    }
+    onSurfaceShown() {
+      this.surfaceShown = true;
+      this.keep();
     }
     height(x, z) {
       return this.floor(x, z);
@@ -2726,11 +2813,14 @@ void main(){
     }
     count() {
       this.stroked++;
+      this.petRows = null;
     }
     update(dt, input) {
       this.time += dt;
       // On the way down there is nothing to read yet. Who lives here is to be seen first.
       const falling = this.game.descent > 0;
+      if (!falling && !this.surfaceShown && !this.game.busy && this.game.drawn && !this.game.landing?.first && !document.hidden)
+        this.onSurfaceShown();
       if (falling !== this.falling) {
         this.falling = falling;
         this.areaLabel = (falling ? this.number : 'PURR') + ' / SURFACE';
@@ -2740,6 +2830,8 @@ void main(){
       this.vehicle.update(dt, input);
       if (this.game.mode !== 'planet' || this.disposed) return;
       const W = this.vehicle.view();
+      const low = this.game.engine.quality === 'low';
+      if (this.herd.low !== low) this.herd.setQuality(low);
       this.herd.muster(W);
       this.herd.step(dt, W);
       this.vehicle.settle(dt);
@@ -2748,11 +2840,12 @@ void main(){
     }
     keep() {
       const data = this.game.save.data;
-      data.planetStates[ID] = { destroyed: ['pet-' + this.stroked.toString(36)], visited: true };
+      this.petRows ||= rememberPets(this.herd.pet);
+      data.planetStates[ID] = { destroyed: ['pet-' + this.stroked.toString(36), ...this.petRows], visited: true };
       if (!data.visited.includes(ID)) data.visited.push(ID);
     }
     snapshot() {
-      if (!this.disposed) this.keep();
+      if (this.surfaceShown && !this.disposed) this.keep();
     }
     dispose() {
       if (this.disposed) return;

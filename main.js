@@ -83,6 +83,8 @@
         if (this.landing) {
           this.landing.mark = null;
           this.landing.next = 0;
+          this.landing.descentAt = null;
+          this.landing.lag = 0;
         }
         this.resetPace();
         this.input.clear();
@@ -164,6 +166,9 @@
       try {
         if (e.prepare() === false || e.gl.isContextLost()) return false;
         if (!this.resizeGraphics()) return false;
+        // A clear without the surface is neither a landing picture nor a restored picture.
+        // Keep polling between frames, with the usual retry UI if the GPU stalls.
+        if (this.mode === 'planet' && this.planet?.readyToDraw?.() === false) return false;
         if (this.drawn) return this.surfaceReady();
         if (!this.firstPicture) return true;
         if (this.firstPicture.target !== e.targetVersion) {
@@ -248,7 +253,7 @@
     trialBegin(landing = false) {
       this.trialFrames = 90;
       this.trialAt = Date.now();
-      if (landing) this.landing = { first: true, next: 0, mark: null, resolve: null };
+      if (landing) this.landing = { preparing: true, first: true, next: 0, mark: null, resolve: null };
       this.updateTrial();
     }
     trialDone() {
@@ -269,7 +274,7 @@
     // Only one fence is outstanding. Normal rendering never waits for it synchronously.
     surfaceReady() {
       const l = this.landing;
-      if (!l) return true;
+      if (!l || l.preparing) return true;
       if (this.mode !== 'planet') {
         this.trialDone();
         return true;
@@ -283,8 +288,10 @@
       }
       if (!this.engine.reached(l.mark)) {
         // Bound queued work if callbacks keep arriving but the graphics driver has stalled.
+        if (this.planet?.gentle && (l.first || (this.descent > 0 && this.frames >= l.next))) return false;
         return !l.resolve && !l.final && performance.now() - l.sent < 400;
       }
+      if (this.planet?.gentle) l.slow = performance.now() - l.sent > 100;
       l.mark = null;
       l.first = false;
       l.resolve?.();
@@ -300,12 +307,13 @@
         else this.trialFrames--;
         return;
       }
+      if (l.preparing) return; // still drawing the previous scene behind the transition
       if (this.trialFrames > 1) this.trialFrames--;
       const final = this.descent === 0 && this.trialFrames === 1;
       if (!l.mark && (l.first || final || this.frames >= l.next)) {
         l.final = final;
         l.sent = performance.now();
-        l.next = this.frames + 15;
+        l.next = this.frames + (this.planet?.gentle && this.descent > 0 && (l.first || l.slow) ? 3 : 15);
         l.mark = this.engine.mark();
       }
     }
@@ -502,12 +510,15 @@
           async () => {
             const Planet = await K.loadPlanet(id);
             this.trialBegin(true); // the heaviest moment after the first picture
+            const landing = this.landing;
             this.activePlanetId = id;
             this.planet = new Planet(this, def);
             if (this.universe.landingTarget === id) this.planet.useSettlementApproach?.();
             await this.planet.prepare?.();
+            if (this.landing !== landing) return; // graphics failure during preparation
             K.releaseSurvivors(this);
             this.mode = 'planet';
+            landing.preparing = false;
             this.ui.mode('planet');
             this.setEnvironment();
             this.descent = 3.6;
@@ -615,6 +626,10 @@
       let dt = Math.min(raw, 0.04);
       this.time += dt;
       try {
+        if (this.landing && (this.paused || document.hidden)) {
+          this.landing.descentAt = null;
+          this.landing.lag = 0;
+        }
         if (!this.paused) {
           if (!this.started) {
             this.interior.syncOutside();
@@ -637,7 +652,28 @@
           } else if (this.mode === 'planet' && this.planet) {
             this.space.weapons.update(dt, this.input, false);
             if (this.descent > 0) {
-              this.descent = Math.max(0, this.descent - dt);
+              // A slow GPU can deliver frames in bursts. Spread a visible PURR
+              // delay over subsequent pictures, with at most three physics steps
+              // per picture. Never catch up a hidden tab or a graphics restart.
+              const hold = this.planet.gentle && (this.busy || document.hidden || !this.drawn || this.landing?.first);
+              const landing = this.landing;
+              if (this.planet.gentle && !hold && landing) {
+                // GPU polls also advance this.last. Count from the last visible picture.
+                const previous = landing.descentAt ?? (now - raw * 1000);
+                landing.descentAt = now;
+                const lag = previous > this.shownAt
+                  ? Math.min(1.2, (landing.lag || 0) + Math.max(0, (now - previous) / 1000 - dt)) : 0;
+                let extra = Math.min(lag, 0.08, Math.max(0, this.descent - dt));
+                landing.lag = lag - extra;
+                while (extra > 1e-6) {
+                  const step = Math.min(extra, 0.04);
+                  this.descent -= step;
+                  this.planet.approach(this.planet.vehicle, 1 - this.descent / 3.6);
+                  this.planet.update(step, this.input.idle);
+                  extra -= step;
+                }
+              }
+              if (!hold || this.descent > dt) this.descent = Math.max(0, this.descent - dt);
               const t = 1 - this.descent / 3.6,
                 q = t * t * (3 - 2 * t);
               const v = this.planet.vehicle;
